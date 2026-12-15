@@ -107,6 +107,7 @@ model User {
   categories         Category[]
   categoryRules      CategoryRule[]
   budgets            Budget[]
+  budgetPlans        BudgetPlan[]
   creditImports      CreditImport[]
   creditCards        CreditCard[]
   creditTransactions CreditTransaction[]
@@ -122,6 +123,12 @@ model User {
   paymentMethods     PaymentMethod[]
   alerts             Alert[]
   reminders          Reminder[]
+  creditCardTerms    CreditCardTerms[]
+  creditStatements   CreditStatement[]
+  creditStatementPayments CreditStatementPayment[]
+  cardIdentifiers    CardIdentifier[]
+  cardSettlementMatches CardSettlementMatch[]
+  cardSettlementExplanations CardSettlementExplanation[]
 
   @@map("users")
 }
@@ -193,12 +200,16 @@ model Income {
   isRecurring Boolean  @default(false) @map("is_recurring")
   /// bank_import: created from a statement row. Stays true even if that row's link is later lost.
   source      IncomeSource @default(manual)
+  /// Her own label for the income (M6); the financial meaning stays in `type`. null = no category, shown by its type.
+  categoryId  Int?     @map("category_id")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
 
   @@index([userId, incomeDate])
+  @@index([categoryId])
   @@map("incomes")
 }
 
@@ -214,6 +225,10 @@ model Expense {
   isRecurring     Boolean       @default(false) @map("is_recurring")
   source          ExpenseSource @default(manual)
   importRowId     Int?          @map("import_row_id")
+  /// C1: set only while an APPROVED card settlement match says this derived bank expense is already itemized in
+  /// the credit module. The row and its id are kept; calculations skip it (countedExpense). Null = counted.
+  /// SetNull on purpose: losing the match can only make a row count again, never hide it.
+  settlementMatchId Int?        @map("settlement_match_id")
   createdAt       DateTime      @default(now()) @map("created_at")
   updatedAt       DateTime      @updatedAt @map("updated_at")
 
@@ -221,11 +236,13 @@ model Expense {
   category      Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   paymentMethod PaymentMethod? @relation(fields: [paymentMethodId], references: [id], onDelete: SetNull)
   importRow     ImportRow?     @relation(fields: [importRowId], references: [id], onDelete: SetNull)
+  settlementMatch CardSettlementMatch? @relation(fields: [settlementMatchId], references: [id], onDelete: SetNull)
 
   @@index([userId, expenseDate])
   @@index([categoryId])
   @@index([paymentMethodId])
   @@index([importRowId])
+  @@index([settlementMatchId])
   @@map("expenses")
 }
 
@@ -244,6 +261,7 @@ model Category {
 
   user               User?               @relation(fields: [userId], references: [id], onDelete: Cascade)
   expenses           Expense[]
+  incomes            Income[]
   rules              CategoryRule[]
   budgets            Budget[]
   creditTransactions CreditTransaction[]
@@ -254,10 +272,17 @@ model Category {
   @@map("categories")
 }
 
+enum RuleMatchType {
+  contains
+  exact
+}
+
 model CategoryRule {
   id         Int      @id @default(autoincrement())
   userId     Int?     @map("user_id") // null = system default
   keyword    String   @db.VarChar(120)
+  // contains = keyword anywhere in the text (every rule before M7.5b); exact = the same normalized merchant name
+  matchType  RuleMatchType @default(contains) @map("match_type")
   categoryId Int      @map("category_id")
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
@@ -279,15 +304,49 @@ model Budget {
   month      Int // 1-12
   year       Int
   amount     Decimal  @db.Decimal(12, 2)
+  /// manual = she set it (an edit always makes it manual again); generated = written by an approved budget plan.
+  source     BudgetSource @default(manual)
+  /// The approved plan that last wrote this row; SetNull keeps the budget if the plan record goes.
+  planId     Int?     @map("plan_id")
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
-  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  plan     BudgetPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
 
   @@unique([userId, categoryId, month, year])
   @@index([userId, year, month])
+  @@index([planId])
   @@map("budgets")
+}
+
+enum BudgetSource {
+  manual
+  generated
+}
+
+/// An approved smart-budget plan: an audit record of what she approved and what it replaced. It is never a source of
+/// spending figures — `snapshot` keeps the recommendations, her amounts and the previous budgets as they were.
+model BudgetPlan {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @map("user_id")
+  basisMonths Int      @map("basis_months")
+  basisFrom   String   @map("basis_from") @db.VarChar(7)
+  basisTo     String   @map("basis_to") @db.VarChar(7)
+  targetFrom  String   @map("target_from") @db.VarChar(7)
+  targetTo    String   @map("target_to") @db.VarChar(7)
+  provisional Boolean
+  /// Monthly total of the amounts this plan wrote (first target month).
+  total       Decimal  @db.Decimal(12, 2)
+  snapshot    Json
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  budgets Budget[]
+
+  @@index([userId, createdAt])
+  @@map("budget_plans")
 }
 
 // ---------- Credit import ----------
@@ -304,6 +363,9 @@ model CreditImport {
   /// SHA-256 of the uploaded bytes — identifies the very same file re-uploaded
   /// under any name. Null for imports created before hashing existed.
   fileHash          String?      @map("file_hash") @db.VarChar(64)
+  /// C1: identifiers the statement itself prints (title card, account reference). Null = not read (every import
+  /// before C2). Never backfilled by inference.
+  statementMeta     Json?        @map("statement_meta")
   createdAt         DateTime     @default(now()) @map("created_at")
   updatedAt         DateTime     @updatedAt @map("updated_at")
 
@@ -345,6 +407,7 @@ model CreditTransaction {
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   category     Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   importRow    ImportRow?   @relation(fields: [importRowId], references: [id], onDelete: SetNull)
+  settlementExplanations CardSettlementExplanation[]
 
   @@index([userId, transactionDate])
   @@index([userId, billingDate])
@@ -359,14 +422,234 @@ model CreditCard {
   userId       Int      @map("user_id")
   name         String   @db.VarChar(80)
   issuer       String   @db.VarChar(80)
-  lastFour     String   @map("last_four") @db.VarChar(4)
+  /// C2: null when she does not know the digits (status `unknown`). Never filled in from a file or a bank line.
+  lastFour     String?  @map("last_four") @db.VarChar(4)
+  /// C1: how much `lastFour` is worth. Every existing card starts `unverified`: a typed value is not proof (B7–B8).
+  /// Only her explicit confirmation sets `confirmed`; nothing corrects or invents digits.
+  lastFourStatus CardLastFourStatus @default(unverified) @map("last_four_status")
   billingDay   Int?     @map("billing_day")
   createdAt    DateTime @default(now()) @map("created_at")
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   transactions CreditTransaction[]
+  terms        CreditCardTerms[]
+  statements   CreditStatement[]
+  identifiers  CardIdentifier[]
+  settlementMatches CardSettlementMatch[]
 
   @@index([userId])
   @@map("credit_cards")
+}
+
+enum CardLastFourStatus {
+  unverified
+  confirmed
+  unknown
+}
+
+enum CardIdentifierKind {
+  /// Digits of the plastic card, as the card company prints them per row ("כרטיס").
+  physical_last4
+  /// The number a bank line names ("כרטיסי אשראי לי - 3704") — a debit reference, not proof of a card.
+  bank_payment_ref
+  /// The card a statement's title names ("לכרטיס ויזה 3704").
+  statement_title
+  /// "מזהה כרטיס בארנק דיגיטלי" — a device token, never the card number.
+  wallet_token
+}
+
+enum CardIdentifierSource {
+  file_title
+  file_column
+  bank_line
+  user
+}
+
+enum CardIdentifierStatus {
+  suggested
+  confirmed
+  rejected
+}
+
+/// C1: one identifier of one card, kept apart by kind. A suggestion until she confirms it; never merged, never
+/// used to decide a settlement match. `history` keeps every decision.
+model CardIdentifier {
+  id        Int                  @id @default(autoincrement())
+  userId    Int                  @map("user_id")
+  /// C2: null while the identifier belongs to no known card (a file row with no card assigned), and after the
+  /// card is deleted — the identifier and its history stay (SET NULL, not CASCADE).
+  cardId    Int?                 @map("card_id")
+  kind      CardIdentifierKind
+  value     String               @db.VarChar(32)
+  source    CardIdentifierSource
+  status    CardIdentifierStatus @default(suggested)
+  evidence  Json?
+  version   Int                  @default(0)
+  history   Json?
+  decidedAt DateTime?            @map("decided_at")
+  createdAt DateTime             @default(now()) @map("created_at")
+  updatedAt DateTime             @updatedAt @map("updated_at")
+
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card CreditCard? @relation(fields: [cardId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, cardId, kind, value])
+  @@index([userId, kind, value])
+  @@index([cardId])
+  @@map("card_identifiers")
+}
+
+enum CardSettlementKind {
+  /// Bank amount = the cycle's charged total, to the agora.
+  exact
+  /// Bank amount = cycle total + undated rows she picked by hand (never picked automatically).
+  explained
+}
+
+enum CardSettlementStatus {
+  approved
+  rejected
+  revoked
+  /// The cycle or the bank row changed after approval: the exclusion is lifted until she decides again.
+  stale
+}
+
+/// C1: her decision that one bank card debit settles one itemized charge cycle. Only decisions are stored —
+/// suggestions are computed. Never deleted: revoke/stale keep the row and append to `history`.
+/// One-to-one is enforced by the database: `activeBankKey` / `activeCycleKey` are set only while approved.
+model CardSettlementMatch {
+  id                Int                  @id @default(autoincrement())
+  userId            Int                  @map("user_id")
+  /// SetNull keeps the audit row if a statement is ever deleted; such a match is stale, never active.
+  bankTransactionId Int?                 @map("bank_transaction_id")
+  cardId            Int?                 @map("card_id")
+  chargeDate        DateTime             @map("charge_date") @db.Date
+  cycleTotal        Decimal              @map("cycle_total") @db.Decimal(12, 2)
+  bankAmount        Decimal              @map("bank_amount") @db.Decimal(12, 2)
+  difference        Decimal              @db.Decimal(12, 2)
+  kind              CardSettlementKind
+  /// SHA-256 of the cycle's rows at decision time; a different hash later makes the match stale.
+  cycleHash         String               @map("cycle_hash") @db.Char(64)
+  status            CardSettlementStatus
+  activeBankKey     Int?                 @unique @map("active_bank_key")
+  /// "<cardId>|<YYYY-MM-DD>" while approved.
+  activeCycleKey    String?              @unique @map("active_cycle_key") @db.VarChar(32)
+  version           Int                  @default(0)
+  history           Json?
+  decidedAt         DateTime?            @map("decided_at")
+  createdAt         DateTime             @default(now()) @map("created_at")
+  updatedAt         DateTime             @updatedAt @map("updated_at")
+
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bankTransaction BankTransaction? @relation(fields: [bankTransactionId], references: [id], onDelete: SetNull)
+  card            CreditCard?      @relation(fields: [cardId], references: [id], onDelete: SetNull)
+  expenses        Expense[]
+  explanations    CardSettlementExplanation[]
+
+  @@index([userId, status])
+  @@index([bankTransactionId])
+  @@index([cardId, chargeDate])
+  @@map("card_settlement_matches")
+}
+
+/// C1: an undated card row she chose by hand to explain a match's difference. Each row explains at most one
+/// approved match (`activeCreditKey`, set only while the match is approved).
+model CardSettlementExplanation {
+  id                  Int      @id @default(autoincrement())
+  userId              Int      @map("user_id")
+  matchId             Int      @map("match_id")
+  creditTransactionId Int?     @map("credit_transaction_id")
+  amount              Decimal  @db.Decimal(12, 2)
+  activeCreditKey     Int?     @unique @map("active_credit_key")
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match             CardSettlementMatch @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  creditTransaction CreditTransaction? @relation(fields: [creditTransactionId], references: [id], onDelete: SetNull)
+
+  @@index([matchId])
+  @@index([creditTransactionId])
+  @@map("card_settlement_explanations")
+}
+
+/// M7.1: what the card company (or she) says about a card from a date on. Unknown is null, never 0; no row means
+/// unknown. Ranges may not overlap (enforced in the service under the per-user financial lock).
+model CreditCardTerms {
+  id             Int       @id @default(autoincrement())
+  userId         Int       @map("user_id")
+  cardId         Int       @map("card_id")
+  effectiveFrom  DateTime  @map("effective_from") @db.Date
+  effectiveTo    DateTime? @map("effective_to") @db.Date
+  billingModel   String    @default("unknown") @map("billing_model") @db.VarChar(20) // unknown | full_monthly | fixed_repayment | revolving
+  creditLimit    Decimal?  @map("credit_limit") @db.Decimal(12, 2)
+  fixedRepayment Decimal?  @map("fixed_repayment") @db.Decimal(12, 2)
+  billingDay     Int?      @map("billing_day")
+  annualRate     Decimal?  @map("annual_rate") @db.Decimal(5, 2)
+  monthlyFee     Decimal?  @map("monthly_fee") @db.Decimal(12, 2)
+  source         String    @db.VarChar(20) // statement | site | user | contract
+  evidence       String?   @db.VarChar(255)
+  verifiedAt     DateTime? @map("verified_at") @db.Date
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card CreditCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([cardId, effectiveFrom])
+  @@index([userId])
+  @@map("credit_card_terms")
+}
+
+/// M7.1: one card statement as the source printed it (or she reported it). Never derived from transactions.
+model CreditStatement {
+  id               Int       @id @default(autoincrement())
+  userId           Int       @map("user_id")
+  cardId           Int       @map("card_id")
+  closingDate      DateTime  @map("closing_date") @db.Date
+  dueDate          DateTime? @map("due_date") @db.Date
+  previousBalance  Decimal?  @map("previous_balance") @db.Decimal(12, 2)
+  statementBalance Decimal?  @map("statement_balance") @db.Decimal(12, 2)
+  minimumDue       Decimal?  @map("minimum_due") @db.Decimal(12, 2)
+  scheduledDebit   Decimal?  @map("scheduled_debit") @db.Decimal(12, 2)
+  financingCharges Decimal?  @map("financing_charges") @db.Decimal(12, 2)
+  fees             Decimal?  @db.Decimal(12, 2)
+  creditLimit      Decimal?  @map("credit_limit") @db.Decimal(12, 2)
+  availableCredit  Decimal?  @map("available_credit") @db.Decimal(12, 2)
+  source           String    @db.VarChar(20) // statement | site | user
+  evidence         String?   @db.VarChar(255)
+  verifiedAt       DateTime? @map("verified_at") @db.Date
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  user     User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card     CreditCard               @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  payments CreditStatementPayment[]
+
+  @@unique([cardId, closingDate])
+  @@index([userId])
+  @@map("credit_statements")
+}
+
+/// M7.1: part (or all) of one bank repayment allocated to one statement, on her confirmation. A reversal keeps the
+/// row (active = false) and its history; re-allocating the same pair reactivates it.
+model CreditStatementPayment {
+  id                Int      @id @default(autoincrement())
+  userId            Int      @map("user_id")
+  statementId       Int      @map("statement_id")
+  bankTransactionId Int      @map("bank_transaction_id")
+  amount            Decimal  @db.Decimal(12, 2)
+  active            Boolean  @default(true)
+  history           Json?
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  statement       CreditStatement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  bankTransaction BankTransaction @relation(fields: [bankTransactionId], references: [id], onDelete: Cascade)
+
+  @@unique([statementId, bankTransactionId])
+  @@index([bankTransactionId])
+  @@index([userId])
+  @@map("credit_statement_payments")
 }
 
 // ---------- Bank (phase 2) ----------
@@ -475,6 +758,8 @@ model BankTransaction {
   bankAccount     BankAccount          @relation(fields: [bankAccountId], references: [id], onDelete: Cascade)
   category        Category?            @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   statementImport BankStatementImport? @relation(fields: [statementImportId], references: [id], onDelete: SetNull)
+  statementPayments CreditStatementPayment[]
+  settlementMatches CardSettlementMatch[]
   importRow       ImportRow?           @relation(fields: [importRowId], references: [id], onDelete: SetNull)
 
   @@index([userId, transactionDate])
@@ -766,9 +1051,14 @@ model Alert {
   evidenceKey String?     @map("evidence_key") @db.VarChar(64)
   /// Withdrawn findings stay readable; nothing the user was once shown is destroyed.
   withdrawnAt DateTime?   @map("withdrawn_at")
+  /// Her explicit "not interested": kept, and the same finding is never raised again.
+  dismissedAt  DateTime?  @map("dismissed_at")
+  /// Hidden until this moment, then shown again.
+  snoozedUntil DateTime?  @map("snoozed_until")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([userId, evidenceKey])
   @@index([userId, isRead, createdAt])
   @@index([userId, type, withdrawnAt])
   @@map("alerts")
