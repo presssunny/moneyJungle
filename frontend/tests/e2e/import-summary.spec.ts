@@ -17,6 +17,7 @@ async function mockImport(page:Page, options:{initial?:ImportSession;pending?:nu
   else if(path==='/api/journey/profile')body={onboarding:'completed'};
   else if(path==='/api/journey/home'||path==='/api/journey/status')body={profile:{onboarding:'completed'},balances:[{id:1,name:'עו״ש משפחתי',balance:0,explanation:'',anchor:null}],cards:[],sources:[],issues:[],blockers:[],actions:[],actionCount:0,coverageAcknowledged:false,events:[]};
   else if(path==='/api/loans')body={loans:[]};
+  else if(path==='/api/credit/imports/8')body={id:8,status:'pending',totalTransactions:117,transactions:[],monthlyBreakdown:[]};
   else if(path.endsWith('/rows')){
    const filter=url.searchParams.get('filter');filters.push(filter);
    const items=filter==='review'?(pending?[{id:117,rowNumber:117,original,normalized:original,resolution:'review',candidates:[{...original,id:9,kind:'bank'}],outputRef:null}]:[]):[{id:1,rowNumber:1,original,normalized:original,resolution:'include',candidates:[],outputRef:null}];
@@ -102,7 +103,8 @@ test('Credit keeps its dedicated transaction approval and is never completed aut
  const mocked=await mockImport(page,{initial:readySession('credit')});await page.goto('/imports?session=summary-test');
  await page.getByRole('button',{name:'הוספת התנועות',exact:true}).click();
  await expect(page.getByRole('heading',{name:'אישור עסקאות האשראי'})).toBeVisible();
- await expect(page.getByRole('link',{name:'פתיחת התנועות שנוספו'})).toHaveAttribute('href',/tab=credit&importId=8/);
+ await expect(page.getByRole('link',{name:'לאישור פירוט הכרטיס'})).toHaveAttribute('href',/tab=credit&importId=8/);
+ await expect(page.getByRole('button',{name:'בדקתי — סיום'})).toBeDisabled();
  expect(mocked.requests.map(r=>r.action)).toEqual(['commit']);
 });
 
