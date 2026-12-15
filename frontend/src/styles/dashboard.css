@@ -204,7 +204,8 @@
   color: var(--text-muted);
   font-size: 11px;
   min-width: 34px;
-  text-align: left;
+  /* The percent closes the row: end edge (left in RTL), not a fixed side. */
+  text-align: end;
 }
 
 /* ---------- Category bars (ranked) ---------- */
@@ -266,7 +267,7 @@
   color: var(--text-muted);
   font-size: 12px;
   min-width: 36px;
-  text-align: left;
+  text-align: end;
   flex-shrink: 0;
 }
 
@@ -1264,7 +1265,7 @@
   background: transparent;
   color: var(--text);
   font-size: 14px;
-  text-align: right;
+  text-align: start;
 }
 
 .loan-menu-item:hover {
@@ -1571,4 +1572,43 @@
   .drawer-actions .btn {
     flex: 1;
   }
+}
+
+/* ---------- Keyboard focus (WCAG 2.4.7) ----------
+   Explicit rings for this file's controls, so a later hover/border rule can never
+   leave them without a visible focus state. Same ring as the shared layer. */
+.ticker-pause:focus-visible,
+.ticker-item:focus-visible,
+.cat-bar:focus-visible,
+.linklike:focus-visible,
+.summary-card-clickable:focus-visible,
+.loan-menu-trigger:focus-visible,
+.loan-menu-item:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.loan-menu-item:focus-visible {
+  outline-offset: -3px;
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+.linklike:focus-visible { text-decoration: underline; }
+
+/* The quick-add field draws its focus on the whole pill, not the bare input. */
+.quick-add-form:has(.quick-add-input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+/* …so the input inside does not draw a second ring (only where :has() is supported). */
+@supports selector(:has(*)) {
+  .quick-add-form .quick-add-input:focus-visible { outline: none; }
+}
+
+.loan-card:focus-within {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+}
+
+@media (forced-colors: active) {
+  .quick-add-form:focus-within { outline: 2px solid CanvasText; }
 }

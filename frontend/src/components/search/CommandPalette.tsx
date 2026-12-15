@@ -43,7 +43,7 @@ export function CommandPalette() {
 
   useEffect(() => {
     function onKey(e: globalThis.KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !document.querySelector('[role="dialog"][aria-modal="true"]')) {
         e.preventDefault();
         setOpen(true);
       }

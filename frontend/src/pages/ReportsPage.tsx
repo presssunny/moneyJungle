@@ -12,6 +12,8 @@ import {
 import { AsyncSection } from "../components/common/AsyncSection";
 import { PageShell } from "../components/common/PageShell";
 import { Card } from "../components/common/Card";
+import { DataGapNotice } from "../components/common/DataGapNotice";
+import { MoneyValue } from "../components/common/MoneyValue";
 import { EmptyState } from "../components/common/EmptyState";
 import { SkeletonChart } from "../components/common/Skeleton";
 import { CategoryBarChart } from "../components/dashboard/CategoryBarChart";
@@ -19,17 +21,7 @@ import { chartChrome, tooltipStyle } from "../components/dashboard/chartTheme";
 import { useMonth } from "../context/MonthContext";
 import { useAsync } from "../hooks/useAsync";
 import { getMonthlyReport, getTrendReport } from "../services/finance.service";
-import { formatCurrency, formatMonthKey } from "../utils/format";
-
-function DeltaBadge({ value, invert = false }: { value: number; invert?: boolean }) {
-  if (value === 0) return <span className="text-muted">ללא שינוי</span>;
-  const good = invert ? value < 0 : value > 0;
-  return (
-    <span className={good ? "text-success" : "text-danger"}>
-      {value > 0 ? "▲" : "▼"} {formatCurrency(Math.abs(value))} מול חודש קודם
-    </span>
-  );
-}
+import { formatCompactCurrency, formatCurrency, formatDate, formatMonthKey } from "../utils/format";
 
 /**
  * Monthly report (sub-tab of טאב "דוחות"). No הכנסות/הוצאות/מאזן cards — those
@@ -38,6 +30,10 @@ function DeltaBadge({ value, invert = false }: { value: number; invert?: boolean
  */
 export default function ReportsPage() {
   const { monthKey } = useMonth();
+  return <MonthlyReports key={monthKey} monthKey={monthKey} />;
+}
+
+function MonthlyReports({ monthKey }: { monthKey: string }) {
   const reportRes = useAsync(() => getMonthlyReport(monthKey), [monthKey], "לא הצלחנו לטעון את הדוח");
   const trendRes = useAsync(() => getTrendReport(monthKey), [monthKey], "לא הצלחנו לטעון את המגמה");
 
@@ -50,13 +46,31 @@ export default function ReportsPage() {
         errorTitle="לא הצלחנו לטעון את הדוח"
         skeleton={<SkeletonChart height={60} label="טוען דוח חודשי" />}
       >
-        {(report) => (
-          <div className="delta-row">
-            <span>הכנסות: <DeltaBadge value={report.delta.income} /></span>
-            <span>הוצאות: <DeltaBadge value={report.delta.expense} invert /></span>
-            <span>מאזן: <DeltaBadge value={report.delta.balance} /></span>
-          </div>
-        )}
+        {(report) => {
+          const financial = report.financial;
+          const c = financial?.comparison;
+          return <>
+            <div className="delta-row" aria-label="סכומים רשומים בחודש">
+              <span>הכנסות <MoneyValue amount={financial?.income ?? null} /></span>
+              <span>הוצאות <MoneyValue amount={financial?.spending ?? null} /></span>
+              <span>הפרש חודשי <MoneyValue amount={financial?.balance ?? null} signed /></span>
+            </div>
+            {financial?.coverage.state !== "complete" && <p className="text-muted" role="note">
+              {financial?.coverage.state === "to_date" && financial.coverage.to
+                ? `לפי הנתונים שנקלטו עד ${formatDate(financial.coverage.to)}.`
+                : financial?.coverage.state === "partial" ? "כיסוי חלקי · לפי הנתונים שנקלטו עד כה." : "כיסוי החודש לא ידוע."}
+            </p>}
+            {financial?.overlapRisk && <DataGapNotice tone="warning" title="חשד לכפל ספירה"><p>ייתכן שחיוב כרטיס בבנק והפירוט שלו נכללים בהוצאות הרשומות.</p></DataGapNotice>}
+            {c && (c.incomeDelta !== null || c.spendingDelta !== null || c.balanceDelta !== null)
+              ? <div className="delta-row" aria-label="השוואה לחודש קודם">
+                <span>מול {formatMonthKey(c.monthKey)}</span>
+                {c.incomeDelta !== null && <span>הכנסות <MoneyValue amount={c.incomeDelta} signed /></span>}
+                {c.spendingDelta !== null && <span>הוצאות <MoneyValue amount={c.spendingDelta} signed /></span>}
+                {c.balanceDelta !== null && <span>הפרש חודשי <MoneyValue amount={c.balanceDelta} signed /></span>}
+              </div>
+              : <p className="text-muted">אין נתוני כיסוי בני השוואה לחודש הקודם.</p>}
+          </>;
+        }}
       </AsyncSection>
 
       <div className="charts-grid">
@@ -65,8 +79,8 @@ export default function ReportsPage() {
             resource={reportRes}
             errorTitle="לא הצלחנו לטעון את הגרף"
             skeleton={<SkeletonChart />}
-            isEmpty={(report) => !report.dailySpending.some((d) => d.cumulative > 0)}
-            emptyState={<EmptyState icon="📈" title="אין הוצאות בחודש הזה" />}
+            isEmpty={(report) => !report.dailySpending.some((d) => d.daily !== 0)}
+            emptyState={<EmptyState icon="📈" title="אין הוצאות רשומות להצגה" />}
           >
             {(report) => (
               <ResponsiveContainer width="100%" height={240}>
@@ -75,7 +89,7 @@ export default function ReportsPage() {
                   <XAxis dataKey="day" tick={{ fill: chrome.text, fontSize: 11 }} axisLine={{ stroke: chrome.grid }} tickLine={false} reversed />
                   <YAxis
                     tick={{ fill: chrome.text, fontSize: 11, fontFamily: "Heebo" }}
-                    tickFormatter={(v: number) => `₪${(v / 1000).toFixed(0)}K`}
+                    tickFormatter={formatCompactCurrency}
                     axisLine={false}
                     tickLine={false}
                     orientation="right"
@@ -111,7 +125,7 @@ export default function ReportsPage() {
             errorTitle="לא הצלחנו לטעון את הגרף"
             skeleton={<SkeletonChart />}
             isEmpty={(report) => report.incomeByType.length === 0}
-            emptyState={<EmptyState icon="💰" title="אין הכנסות בחודש הזה" />}
+            emptyState={<EmptyState icon="💰" title="אין הכנסות רשומות להצגה" />}
           >
             {(report) => (
               <ResponsiveContainer width="100%" height={240}>
@@ -120,7 +134,7 @@ export default function ReportsPage() {
                   <XAxis dataKey="label" tick={{ fill: chrome.text, fontSize: 12 }} axisLine={{ stroke: chrome.grid }} tickLine={false} reversed />
                   <YAxis
                     tick={{ fill: chrome.text, fontSize: 11, fontFamily: "Heebo" }}
-                    tickFormatter={(v: number) => `₪${(v / 1000).toFixed(0)}K`}
+                    tickFormatter={formatCompactCurrency}
                     axisLine={false}
                     tickLine={false}
                     orientation="right"
@@ -139,7 +153,7 @@ export default function ReportsPage() {
             resource={trendRes}
             errorTitle="לא הצלחנו לטעון את המגמה"
             skeleton={<SkeletonChart />}
-            isEmpty={(trend) => !trend.some((t) => t.incomeTotal > 0 || t.expenseTotal > 0)}
+            isEmpty={(trend) => !trend.some((t) => t.recordedIncome != null || t.recordedSpending != null)}
             emptyState={<EmptyState icon="📊" title="אין עדיין נתונים למגמה" hint="נחזור לכאן אחרי חודש נוסף של מעקב" />}
           >
             {(trend) => (
@@ -156,7 +170,7 @@ export default function ReportsPage() {
                   />
                   <YAxis
                     tick={{ fill: chrome.text, fontSize: 11, fontFamily: "Heebo" }}
-                    tickFormatter={(v: number) => `₪${(v / 1000).toFixed(0)}K`}
+                    tickFormatter={formatCompactCurrency}
                     axisLine={false}
                     tickLine={false}
                     orientation="right"
@@ -164,11 +178,11 @@ export default function ReportsPage() {
                   />
                   <Tooltip
                     contentStyle={tooltipStyle()}
-                    formatter={(value, name) => [formatCurrency(Number(value)), name === "incomeTotal" ? "הכנסות" : "הוצאות"]}
+                    formatter={(value, name) => [formatCurrency(Number(value)), name === "recordedIncome" ? "הכנסות" : "הוצאות"]}
                     labelFormatter={(key) => formatMonthKey(String(key))}
                   />
-                  <Bar isAnimationActive={false} dataKey="incomeTotal" fill={chrome.success} radius={[6, 6, 0, 0]} maxBarSize={22} />
-                  <Bar isAnimationActive={false} dataKey="expenseTotal" fill={chrome.danger} radius={[6, 6, 0, 0]} maxBarSize={22} />
+                  <Bar isAnimationActive={false} dataKey="recordedIncome" fill={chrome.success} radius={[6, 6, 0, 0]} maxBarSize={22} />
+                  <Bar isAnimationActive={false} dataKey="recordedSpending" fill={chrome.danger} radius={[6, 6, 0, 0]} maxBarSize={22} />
                 </BarChart>
               </ResponsiveContainer>
             )}

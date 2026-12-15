@@ -28,7 +28,7 @@ export function FundingPlan() {
     try {
       resource.setData(await saveFunding(input));
       setDraft({});
-      setMessage("נשמר. יש לאשר מחדש שהמידע עדכני כדי לחשב את האומדן היומי.");
+      setMessage("השיוך נשמר. הוא קובע רק מאיזה חשבון יוצא כל תשלום: הוא לא מוסיף תנועות ולא קובע יתרת בנק. דוח בנק שממתין לאישור יוסיף את התנועות ואת היתרה רק אחרי שתאשרי אותו. כדי לחשב את האומדן היומי יש לאשר מחדש שהמידע עדכני.");
     } catch (e) { setMessage(apiErrorMessage(e)); }
     finally { setBusy(false); }
   }
@@ -46,8 +46,9 @@ export function FundingPlan() {
         const location = draft.savedReserveLocation !== undefined ? draft.savedReserveLocation : data.savedReserveLocation;
         const dirty = Object.keys(draft).length > 0;
         return (
-          <Card title="תכנון יומי כשיש כמה חשבונות">
+          <Card title="שיוך תשלומים לחשבונות (לא ייבוא תנועות)">
             <div id="funding" className="funding-plan">
+              <p className="text-muted">כאן בוחרים מאיזה חשבון משולמים כרטיסים והלוואות. השיוך לא מוסיף תנועות ולא קובע יתרות. תנועות ויתרה נכנסות לחשבון רק מדוח בנק מאושר.</p>
               <p className="text-muted">האומדן היומי מחושב מחשבון אחד בלבד. כסף בחשבון אחר אינו נחשב זמין; אם בחשבון אחר חסר כסף לחיובים שלו, ההעברה הנדרשת תנוכה מהחשבון שבחרת.</p>
               <Select label="החשבון שממנו יוצאות ההוצאות השוטפות" placeholder="בחירת חשבון" options={options}
                 value={spending ? String(spending) : ""} onChange={(e) => setDraft((d) => ({ ...d, spendingAccountId: e.target.value ? Number(e.target.value) : null }))} />

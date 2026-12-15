@@ -101,6 +101,7 @@ export interface IncomeInput {
   description?: string | null;
   incomeDate: string;
   isRecurring?: boolean;
+  categoryId?: number | null;
 }
 
 export async function listExpenseLedger(monthKey: string, filters: Record<string, string>, page: number): Promise<LedgerPage<Expense>> {

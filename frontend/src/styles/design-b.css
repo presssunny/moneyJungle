@@ -1,0 +1,443 @@
+/* ==========================================================================
+   UX2 proposal B — "Premium Wallet". Card-forward consumer FinTech: the next card bills are the
+   hero (big amounts, dates, countdowns on layered gradient surfaces); fewer, larger 20px tiles with
+   depth instead of borders. Every rule is scoped to html:is([data-design=b],[data-design=p]); colours come only from
+   theme tokens (gradients from --hero-*, --card-art-*, --primary, --secondary, --surface, --bg).
+   Motion lives inside prefers-reduced-motion: no-preference. Text is never faded with opacity.
+   ========================================================================== */
+
+/* ---- Tokens ---- */
+html:is([data-design=b],[data-design=p]) {
+  --topbar-h: 56px;
+  --sidebar-w: 232px;
+  --pad-tile: 18px 20px;
+  --pad-card: 20px;
+  --gap-lg: 16px;
+  --radius-surface: 20px;
+  --radius-control: 12px;
+  --radius-lg: 16px;
+  --fs-sm: 13px;
+  --fs-base: 15px;
+  --fs-lg: 18px;
+  --fs-xl: 24px;
+  --fs-2xl: 32px;
+  --fs-3xl: 40px;
+  --layer-1: color-mix(in srgb, var(--surface) 92%, var(--primary));
+  --layer-glass: color-mix(in srgb, var(--surface) 70%, transparent);
+  --grad-hero: linear-gradient(135deg, var(--hero-from), var(--hero-to));
+  --grad-tile: linear-gradient(180deg, color-mix(in srgb, var(--primary) 4%, var(--surface)), var(--surface));
+  --soft-line: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+/* ---- Shell ---- */
+html:is([data-design=b],[data-design=p]) .sidebar { width: var(--sidebar-w); padding: 0 14px 20px; border-inline-end: 0; background: color-mix(in srgb, var(--bg-sidebar) 88%, var(--primary)); }
+html:is([data-design=b],[data-design=p])[data-theme="light"] .sidebar { background: var(--bg-sidebar); box-shadow: 1px 0 0 var(--soft-line); }
+html:is([data-design=b],[data-design=p]) .sidebar-logo { height: var(--topbar-h); padding: 0 6px; margin: 0 0 12px; border: 0; }
+html:is([data-design=b],[data-design=p]) .brand-mark { width: 34px; height: 34px; border-radius: 12px; background: var(--grad-hero); }
+html:is([data-design=b],[data-design=p]) .sidebar-nav { gap: 4px; }
+html:is([data-design=b],[data-design=p]) .sidebar-nav-footer { margin-top: auto; border-color: var(--soft-line); }
+html:is([data-design=b],[data-design=p]) .sidebar-item { min-height: 40px; padding: 8px 12px; font-size: 14px; border-radius: 999px; border: 0; }
+html:is([data-design=b],[data-design=p]) .sidebar-item-active { background: var(--grad-hero); color: var(--hero-ink); box-shadow: var(--elev-1); font-weight: 650; }
+html:is([data-design=b],[data-design=p]) .sidebar-item-active .ui-icon { color: var(--primary); }
+
+html:is([data-design=b],[data-design=p]) .layout-topbar { display: flex; align-items: center; gap: 8px 16px; min-height: var(--topbar-h); padding-inline: 28px; border-bottom: 1px solid var(--soft-line); background: var(--bg); }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html:is([data-design=b],[data-design=p]) .layout-topbar { background: color-mix(in srgb, var(--bg) 78%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
+}
+html:is([data-design=b],[data-design=p]) .layout-topbar .header { flex: 1 1 auto; min-width: 0; padding: 0; border: 0; background: transparent; gap: 12px; }
+html:is([data-design=b],[data-design=p]) .header > div:first-child { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: baseline; gap: 4px 12px; min-width: 0; }
+html:is([data-design=b],[data-design=p]) .header-title { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+html:is([data-design=b],[data-design=p]) .breadcrumbs { font-size: 12px; margin: 0; }
+html:is([data-design=b],[data-design=p]) .header-actions { gap: 4px; }
+html:is([data-design=b],[data-design=p]) .header-icon-btn,
+html:is([data-design=b],[data-design=p]) .header-logout { min-width: 36px; min-height: 36px; padding: 6px; border-radius: 999px; }
+html:is([data-design=b],[data-design=p]) .header-actions .btn { min-height: 36px; padding: 6px 14px; border-radius: 999px; }
+html:is([data-design=b],[data-design=p]) .layout-topbar .filter-strip { flex: 0 0 auto; padding: 0; border: 0; background: transparent; }
+html:is([data-design=b],[data-design=p]) .month-selector { padding: 0 6px; border-radius: 999px; border-color: var(--soft-line); background: var(--surface); box-shadow: var(--elev-1); }
+html:is([data-design=b],[data-design=p]) .month-select { min-height: 36px; border-radius: 999px; }
+
+html:is([data-design=b],[data-design=p]) .layout-content { padding: 20px 28px 48px; gap: 20px; }
+html:is([data-design=b],[data-design=p]) .page-shell, html:is([data-design=b],[data-design=p]) .journey-page { gap: 20px; }
+
+/* ---- Surfaces: depth instead of borders ---- */
+html:is([data-design=b],[data-design=p]) .card { padding: var(--pad-card); border-radius: var(--radius-surface); box-shadow: var(--elev-2); }
+html:is([data-design=b],[data-design=p]) .bento-tile { border-radius: var(--radius-surface); box-shadow: var(--elev-2); }
+html:is([data-design=b],[data-design=p]) .btn { border-radius: var(--radius-control); }
+html:is([data-design=b],[data-design=p]) .btn-primary { background: linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 88%, var(--secondary))); box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--primary) 70%, transparent); }
+html:is([data-design=b],[data-design=p]) .certainty-chip { padding: 1px 9px; border-radius: 999px; font-size: 12px; }
+html:is([data-design=b],[data-design=p]) .countdown-future, html:is([data-design=b],[data-design=p]) .countdown-today { font-weight: 650; }
+
+/* ==========================================================================
+   Dashboard
+   ========================================================================== */
+html:is([data-design=b],[data-design=p]) .command-center { gap: 20px; }
+
+/* Hero strip: one glass line. */
+html:is([data-design=b],[data-design=p]) .cc-hero { --hero-ink: var(--text); --hero-ink-muted: var(--text-muted); gap: 6px; padding: 10px 20px; border-radius: var(--radius-surface); background: var(--layer-glass); box-shadow: var(--ring-hairline), var(--elev-1); color: var(--text); }
+html:is([data-design=b],[data-design=p]) .cc-hero-head { align-items: center; gap: 8px 16px; }
+html:is([data-design=b],[data-design=p]) .cc-hero-head > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; min-width: 0; }
+html:is([data-design=b],[data-design=p]) .cc-hero-month { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.4px; line-height: 1.25; }
+html:is([data-design=b],[data-design=p]) .cc-hero-today { margin: 0; font-size: 13px; }
+html:is([data-design=b],[data-design=p]) .cc-hero-actions .btn { min-height: 38px; padding: 6px 16px; border-radius: 999px; }
+html[data-design=b] .cc-freshness { flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-block: 2px; }
+/* p: wrap — a scroll strip with nothing focusable is unreachable by keyboard (axe scrollable-region-focusable). */
+html[data-design=p] .cc-freshness { flex-wrap: wrap; gap: 6px 8px; padding-block: 2px; }
+html:is([data-design=b],[data-design=p]) .cc-freshness::-webkit-scrollbar { display: none; }
+html:is([data-design=b],[data-design=p]) .cc-freshness > li { flex: 0 0 auto; overflow-wrap: normal; white-space: nowrap; padding: 2px 12px; border-radius: 999px; background: var(--surface); box-shadow: var(--ring-hairline); color: var(--text-muted); font-size: 12px; }
+html:is([data-design=b],[data-design=p]) .cc-freshness > li:has(.cc-pending-chip) { padding: 0; background: transparent; box-shadow: none; }
+html:is([data-design=b],[data-design=p]) .cc-pending-chip { padding: 2px 12px; border: 0; background: var(--certainty-estimated-bg); color: var(--text); font-size: 12px; }
+
+html:is([data-design=b],[data-design=p]) .home-section { gap: 10px; }
+html:is([data-design=b],[data-design=p]) .home-section-title { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.2px; }
+
+/* Tiles */
+html[data-design=b] .cc-tile { gap: 12px; padding: var(--pad-tile); }
+html[data-design=b] .cc-tile-title { font-size: 17px; font-weight: 650; }
+html[data-design=b] .cc-tile .tile-kicker { font-variant-caps: normal; letter-spacing: 0; font-size: 12px; font-weight: 500; }
+html[data-design=b] .cc-tile .tile-head a { font-size: 13px; font-weight: 600; }
+html[data-design=b] .cc-tile p.text-muted { font-size: 13px; }
+
+/* Billing hero (צפוי בקרוב, first): the next debit large on the right, the others as card art on the left. */
+html:is([data-design=b],[data-design=p]) .home-coming .bento > .cc-next-debit-hero { grid-column: span 12; }
+html:is([data-design=b],[data-design=p]) .home-coming .bento > .cc-future { grid-column: span 12; }
+html:is([data-design=b],[data-design=p]) .cc-next-debit-hero { --hero-ink-muted: color-mix(in srgb, var(--hero-ink) 80%, var(--hero-from)); gap: 10px; padding: 18px 24px; border-radius: 24px; background: var(--grad-hero); color: var(--hero-ink); box-shadow: var(--ring-hairline), var(--elev-3); }
+html:is([data-design=b],[data-design=p]) .cc-next-debit-hero .tile-kicker,
+html:is([data-design=b],[data-design=p]) .cc-next-debit-hero .text-muted { color: var(--hero-ink-muted); }
+html:is([data-design=b],[data-design=p]) .cc-next-debit-hero .cc-tile-title { color: var(--hero-ink); }
+html:is([data-design=b],[data-design=p]) .cc-nd-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: 16px 32px; }
+html:is([data-design=b],[data-design=p]) .cc-nd-main { display: grid; gap: 8px; align-content: center; }
+html:is([data-design=b],[data-design=p]) .cc-nd-main .stat-big { margin: 0; font-size: 44px; font-weight: 700; letter-spacing: -1px; line-height: 1.1; }
+html:is([data-design=b],[data-design=p]) .cc-nd-main .money-xl { font-size: inherit; letter-spacing: inherit; }
+html:is([data-design=b],[data-design=p]) .cc-nd-when { margin: 0; font-size: 15px; }
+html:is([data-design=b],[data-design=p]) .cc-nd-countdown { display: inline-flex; align-items: center; gap: 6px; padding: 2px 12px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 72%, transparent); color: var(--text); font-size: 18px; font-weight: 700; }
+html:is([data-design=b],[data-design=p]) .cc-nd-main[data-days="0"] .cc-nd-countdown::before, html:is([data-design=b],[data-design=p]) .cc-nd-main[data-days="1"] .cc-nd-countdown::before,
+html:is([data-design=b],[data-design=p]) .cc-nd-main[data-days="2"] .cc-nd-countdown::before, html:is([data-design=b],[data-design=p]) .cc-nd-main[data-days="3"] .cc-nd-countdown::before { content: ""; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--warning); }
+html:is([data-design=b],[data-design=p]) .cc-next-debit-hero .cc-debt > summary { color: var(--hero-ink-muted); }
+
+/* UpcomingBillingSummary — "cards" (dashboard hero) */
+html:is([data-design=b],[data-design=p]) .ubs { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+html:is([data-design=b],[data-design=p]) .ubs-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 14px; font-weight: 650; }
+html:is([data-design=b],[data-design=p]) .ubs-list { margin: 0; padding: 0; list-style: none; }
+html:is([data-design=b],[data-design=p]) .ubs-v-cards .ubs-list { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 1fr); gap: 12px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; padding: 4px 2px 8px; }
+html:is([data-design=b],[data-design=p]) .ubs-v-cards .ubs-row { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-areas: "card card" "amount amount" "when when" "meta meta"; align-content: space-between; gap: 4px; min-height: 112px; padding: 12px 16px; border-radius: 16px; scroll-snap-align: start; color: var(--card-art-ink);
+  background: radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--card-art-ink) 14%, transparent), transparent 60%), linear-gradient(135deg, var(--card-art-from), var(--card-art-to));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--card-art-ink) 12%, transparent) inset, var(--elev-2); }
+html:is([data-design=b],[data-design=p]) .ubs-v-cards .ubs-card { grid-area: card; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+html:is([data-design=b],[data-design=p]) .ubs-v-cards .ubs-amount { grid-area: amount; font-size: 22px; font-weight: 700; letter-spacing: -0.4px; }
+html:is([data-design=b],[data-design=p]) .ubs-v-cards .ubs-amount .money, html:is([data-design=b],[data-design=p]) .ubs-v-cards .ubs-amount .money-unknown { color: var(--card-art-ink); }
+html:is([data-design=b],[data-design=p]) .ubs-v-cards .ubs-amount .uncert-badge { color: var(--card-art-ink); border-color: color-mix(in srgb, var(--card-art-ink) 50%, transparent); background: color-mix(in srgb, var(--card-art-base) 40%, transparent); }
+html:is([data-design=b],[data-design=p]) .ubs-v-cards .ubs-when { grid-area: when; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+html:is([data-design=b],[data-design=p]) .ubs-v-cards .ubs-countdown { padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, var(--card-art-ink) 16%, transparent); color: var(--card-art-ink); font-size: 12px; font-weight: 650; line-height: 20px; }
+html:is([data-design=b],[data-design=p]) .ubs-v-cards .ubs-meta { grid-area: meta; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+html:is([data-design=b],[data-design=p]) .ubs-v-cards .certainty-chip { color: var(--card-art-ink); background: color-mix(in srgb, var(--card-art-base) 45%, transparent); border-color: color-mix(in srgb, var(--card-art-ink) 40%, transparent); }
+
+/* Future: event rows in two columns, no inner scroll. */
+html[data-design=b] .cc-future .timeline { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; }
+html[data-design=b] .cc-future .timeline::before { display: none; }
+html[data-design=b] .cc-future .timeline-item { padding: 7px 14px; border: 0; border-radius: 14px; background: var(--grad-tile); box-shadow: var(--ring-hairline); }
+html[data-design=b] .cc-future .timeline-item:last-child { border: 0; }
+html[data-design=b] .cc-future .timeline-amount { font-size: 16px; font-weight: 700; }
+
+/* Month band: accounting 6 (KPI 2×2 gradient tiles), bank 3, cards 3. */
+html:is([data-design=b],[data-design=p]) .home-month .bento > .cc-accounting { grid-column: span 6; }
+html:is([data-design=b],[data-design=p]) .home-month .bento > .cc-bank,
+html:is([data-design=b],[data-design=p]) .home-month .bento > .cc-tile:not(.cc-accounting):not(.cc-bank) { grid-column: span 3; }
+html[data-design=b] .cc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+html[data-design=b] .cc-kpis .kpi-tile { padding: 14px 16px; border-radius: 16px; background: var(--grad-tile); box-shadow: var(--ring-hairline); }
+html[data-design=b] .cc-kpis .kpi-tile-clickable:hover { background: var(--surface-hover); }
+html[data-design=b] .cc-kpis .kpi-tile-label { font-size: 13px; }
+html[data-design=b] .cc-kpis .kpi-tile-value { font-size: 26px; font-weight: 700; letter-spacing: -0.6px; }
+html[data-design=b] .cc-kpis .kpi-tile-value .money-lg { font-size: inherit; }
+html[data-design=b] .cc-kpis .kpi-tile-value:not(:has(.money)) { font-size: 18px; letter-spacing: 0; line-height: 1.35; }
+html[data-design=b] .home-facts { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+html[data-design=b] .home-facts > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding-bottom: 8px; border-bottom: 1px solid var(--soft-line); }
+html[data-design=b] .home-facts dd { font-size: 18px; font-weight: 700; }
+html:is([data-design=b],[data-design=p]) .home-today .bento > .home-status { grid-column: span 5; }
+
+/* ==========================================================================
+   Wallet
+   ========================================================================== */
+html:is([data-design=b],[data-design=p]) .hub-tabs { display: flex; width: fit-content; max-width: 100%; gap: 2px; margin-bottom: 20px; padding: 4px; border: 0; border-radius: 999px; background: var(--surface-inset); box-shadow: var(--ring-hairline); }
+html:is([data-design=b],[data-design=p]) .hub-tab { min-height: 40px; padding: 6px 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text-muted); font-size: 14px; }
+html:is([data-design=b],[data-design=p]) .hub-tab-active { background: var(--surface); color: var(--text); border: 0; box-shadow: var(--elev-1), var(--ring-hairline); }
+html[data-design=b] .overview-strip { gap: 16px; }
+html[data-design=b] .overview-chip { padding: 16px 20px; border-radius: var(--radius-surface); background: var(--grad-tile); box-shadow: var(--elev-2); }
+html[data-design=b] .overview-chip-value { font-size: 26px; font-weight: 700; }
+
+html[data-design=b] .future-page .future-heading h2 { font-size: 28px; letter-spacing: -0.5px; }
+
+/* Band: how many next debits, their date range and the nearest countdown (no total). */
+html:is([data-design=b],[data-design=p]) .ubs-v-band { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; min-height: 96px; margin-block: 4px 16px; padding: 20px 26px; border-radius: 24px; background: var(--grad-hero); color: var(--hero-ink); box-shadow: var(--ring-hairline), var(--elev-3); }
+html:is([data-design=b],[data-design=p]) .ubs-v-band .ubs-head { display: contents; }
+html:is([data-design=b],[data-design=p]) .ubs-v-band .ubs-count { font-size: 28px; font-weight: 700; letter-spacing: -0.6px; }
+html:is([data-design=b],[data-design=p]) .ubs-v-band .ubs-range { font-size: 16px; font-weight: 600; color: var(--hero-ink); }
+html:is([data-design=b],[data-design=p]) .ubs-v-band .countdown { padding: 2px 12px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 72%, transparent); color: var(--text); }
+
+/* Carousel: big card art in a snap row; the next debit is the card's dominant line. */
+html:is([data-design=b],[data-design=p]) .wallet-carousel { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 300px; gap: 20px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; padding: 10px 4px 14px; max-width: 100%; }
+html:is([data-design=b],[data-design=p]) .wallet-carousel > * { scroll-snap-align: start; }
+html:is([data-design=b],[data-design=p]) .wallet-art { aspect-ratio: auto; min-height: 184px; max-inline-size: none; padding: 18px 20px; gap: 6px; border: 0; border-radius: 18px;
+  background: radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--card-art-ink) 14%, transparent), transparent 60%), linear-gradient(135deg, var(--card-art-from), var(--card-art-to)); }
+html:is([data-design=b],[data-design=p]) .wallet-art-name { font-size: 16px; }
+html:is([data-design=b],[data-design=p]) .wallet-art-number { font-size: 14px; }
+html:is([data-design=b],[data-design=p]) .wallet-art-next { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; font-size: 13px; }
+html:is([data-design=b],[data-design=p]) .wallet-art-next > span:first-child { flex-basis: 100%; font-size: 12px; }
+html:is([data-design=b],[data-design=p]) .wallet-art-next > .money { font-size: 26px; font-weight: 700; letter-spacing: -0.6px; }
+html:is([data-design=b],[data-design=p]) .wallet-art-month { font-size: 12px; }
+html:is([data-design=b],[data-design=p]) .wallet-art[aria-pressed="true"] { outline: 0; box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 60%, transparent), var(--elev-3); }
+html:is([data-design=b],[data-design=p]) .wallet-art:focus-visible { outline: 3px solid var(--focus, var(--primary)); outline-offset: 3px; }
+html:is([data-design=b],[data-design=p]) .wallet-overview { min-height: 184px; padding: 20px; border: 0; border-radius: 18px; background: var(--grad-tile); box-shadow: var(--elev-2); }
+html:is([data-design=b],[data-design=p]) .wallet-overview strong { font-size: 26px; }
+html:is([data-design=b],[data-design=p]) .wallet-overview[aria-pressed="true"] { outline: 0; box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 60%, transparent), var(--elev-3); }
+html:is([data-design=b],[data-design=p]) .wallet-warn-fold { align-self: flex-start; max-width: 100%; }
+html:is([data-design=b],[data-design=p]) .wallet-warn-fold > summary { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 2px 12px; border-radius: 999px; background: var(--certainty-estimated-bg); color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; list-style: none; }
+html:is([data-design=b],[data-design=p]) .wallet-warn-fold > summary::-webkit-details-marker { display: none; }
+html:is([data-design=b],[data-design=p]) .wallet-warn-fold > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+html:is([data-design=b],[data-design=p]) .wallet-warn-fold[open] > summary { margin-bottom: 6px; }
+html:is([data-design=b],[data-design=p]) .wallet-warnings li { border-radius: 12px; }
+
+/* Next debit per card: 3-up gradient tiles. */
+html[data-design=b] .wallet-bento { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 16px; }
+html[data-design=b] .wallet-hero { padding: 20px 22px; border: 0; border-radius: var(--radius-surface); background: var(--grad-tile); box-shadow: var(--elev-2); }
+html[data-design=b] .wallet-hero-compact > .money, html[data-design=b] .wallet-hero-compact > .money-unknown { font-size: 28px; font-weight: 700; letter-spacing: -0.6px; }
+html[data-design=b] .wallet-hero-card { font-size: 15px; }
+html[data-design=b] .wallet-hero .countdown { padding: 1px 10px; border-radius: 999px; background: var(--surface-selected); color: var(--text); font-size: 13px; }
+html[data-design=b] .wallet-hero:is([data-days="0"], [data-days="1"], [data-days="2"], [data-days="3"]) .countdown { background: var(--certainty-estimated-bg); color: var(--certainty-estimated-ink); }
+html:is([data-design=b],[data-design=p]) .kpi-row .summary-card { box-shadow: var(--elev-2); }
+
+/* ==========================================================================
+   Calendar
+   ========================================================================== */
+html:is([data-design=b],[data-design=p]) .cal-summary { gap: 16px; }
+html:is([data-design=b],[data-design=p]) .cal-summary > .kpi-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+html:is([data-design=b],[data-design=p]) .cal-summary .summary-card { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-content: start; column-gap: 12px; row-gap: 2px; padding: 18px 20px; border-radius: var(--radius-surface); background: var(--grad-tile); box-shadow: var(--elev-2); outline: 0; }
+html:is([data-design=b],[data-design=p]) .cal-summary .summary-card > * { grid-column: 2; }
+html:is([data-design=b],[data-design=p]) .cal-summary .summary-card-label { display: contents; font-size: 14px; color: var(--text-muted); }
+html:is([data-design=b],[data-design=p]) .cal-summary .summary-card-label > .ui-icon { grid-column: 1; grid-row: 1 / span 3; box-sizing: border-box; width: 40px; height: 40px; padding: 10px; border-radius: 12px; background: var(--surface-selected); color: var(--primary); }
+html:is([data-design=b],[data-design=p]) .cal-summary .summary-card-value { font-size: 28px; font-weight: 700; letter-spacing: -0.6px; line-height: 1.2; color: var(--money-neutral); }
+html:is([data-design=b],[data-design=p]) .cal-summary .summary-card-value:has(.ks-main) { direction: rtl; }
+html:is([data-design=b],[data-design=p]) .ks-more { display: block; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--text-muted); }
+html:is([data-design=b],[data-design=p]) .cal-summary .summary-card-sub { font-size: 13px; }
+/* Certainty split: one segmented bar of four equal pills (equal widths: nothing is drawn to scale). */
+html:is([data-design=b],[data-design=p]) .cal-split { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 999px; background: var(--surface-inset); box-shadow: var(--ring-hairline); }
+html:is([data-design=b],[data-design=p]) .cal-split > * { grid-column: auto; }
+html:is([data-design=b],[data-design=p]) .cal-split-tile { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "head head" "value value"; align-items: center; gap: 0 8px; min-height: 56px; padding: 6px 18px; border: 0; border-radius: 999px; background: var(--surface); box-shadow: var(--elev-1); }
+html:is([data-design=b],[data-design=p]) .cal-split-head { grid-area: head; flex-wrap: nowrap; justify-content: flex-start; }
+html:is([data-design=b],[data-design=p]) .cal-split-value, html:is([data-design=b],[data-design=p]) .cal-split-count { grid-area: value; font-size: 18px; }
+html:is([data-design=b],[data-design=p]) .cal-split-value .money-lg { font-size: 18px; font-weight: 700; }
+html:is([data-design=b],[data-design=p]) .cal-split-hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+html:is([data-design=b],[data-design=p]) .cal-split-missing { grid-column: 1 / -1; }
+
+/* "הקרוב" leads: a horizontal snap strip of event cards; below, the month grid (4) and the agenda (8). */
+html[data-design=b] .cal-layout { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); grid-template-areas: "horizon horizon" "grid agenda"; gap: 20px; }
+html[data-design=b] .cal-pane-horizon { padding: 20px 22px; background: var(--grad-hero); color: var(--hero-ink); box-shadow: var(--ring-hairline), var(--elev-3); border-radius: 24px; }
+html[data-design=b] .cal-pane-horizon .cal-section-title { font-size: 22px; font-weight: 700; color: var(--hero-ink); }
+html[data-design=b] .cal-timeline { display: grid; grid-auto-flow: column; grid-auto-columns: 250px; gap: 14px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; padding: 4px 2px 10px; }
+html[data-design=b] .cal-timeline::before { display: none; }
+html[data-design=b] .cal-timeline-item { scroll-snap-align: start; align-content: start; gap: 8px; padding: 14px 16px; border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: var(--elev-2); }
+html[data-design=b] .cal-timeline-item .timeline-dot { inset-block-start: 14px; inset-inline-start: auto; inset-inline-end: 14px; }
+html[data-design=b] .cal-timeline-when { font-size: 13px; padding-inline-end: 24px; }
+html[data-design=b] .cal-timeline-figures .cal-amount { font-size: 20px; font-weight: 700; }
+html[data-design=b] .cal-pane-grid { padding: 18px; }
+html[data-design=b] .cal-pane-grid .cal-section-head { align-items: flex-start; }
+html[data-design=b] .cal-grid { gap: 4px; }
+html[data-design=b] .cal-cell { min-block-size: 40px; padding: 3px; align-items: center; border-radius: 10px; }
+html[data-design=b] .cal-cell-count, html[data-design=b] .cal-marker-count { display: none; }
+html[data-design=b] .cal-cell-markers { justify-content: center; gap: 2px; margin-top: 0; }
+html[data-design=b] .cal-cell-day { inline-size: 24px; block-size: 24px; font-size: 12px; }
+html[data-design=b] .cal-legend { font-size: 11px; gap: 4px 10px; }
+
+/* Agenda: event cards. */
+html[data-design=b] .cal-agenda { gap: 12px; }
+html[data-design=b] .cal-agenda-day { grid-template-columns: 76px minmax(0, 1fr); gap: 12px; padding-block: 10px; border-bottom: 0; }
+html[data-design=b] .cal-agenda-day.is-today { box-shadow: inset 0 3px 0 var(--primary); padding-top: 14px; }
+html[data-design=b] .cal-agenda-daynum { font-size: 26px; font-weight: 700; }
+html[data-design=b] .cal-agenda .calendar-event { gap: 14px; padding: 12px 14px; border-radius: 16px; background: var(--grad-tile); border-inline-start: 0; box-shadow: var(--ring-hairline), var(--elev-1); }
+html[data-design=b] .cal-agenda .cal-kind { inline-size: 40px; block-size: 40px; border-radius: 12px; background: var(--surface-selected); }
+html[data-design=b] .cal-agenda .calendar-event-title { font-size: 15px; font-weight: 600; }
+html[data-design=b] .cal-agenda .calendar-event-amount { font-size: 18px; font-weight: 700; }
+
+/* ==========================================================================
+   Motion (only when she has not asked for less)
+   ========================================================================== */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-design=b] .cc-band .bento > * { animation: b-tile-in var(--dur-slow) var(--ease-out) both; }
+  html[data-design=b] .cc-band .bento > :nth-child(2) { animation-delay: 40ms; }
+  html[data-design=b] .cc-band .bento > :nth-child(3) { animation-delay: 80ms; }
+  html[data-design=b] .cc-band .bento > :nth-child(4) { animation-delay: 120ms; }
+  html[data-design=b] .cc-band .bento > :nth-child(5) { animation-delay: 160ms; }
+  html[data-design=b] .cc-band .bento > :nth-child(n + 6) { animation-delay: 200ms; }
+  html[data-design=b] .wallet-art, html[data-design=b] .ubs-v-cards .ubs-row, html[data-design=b] .cal-agenda .calendar-event, html[data-design=b] .cal-timeline-item { transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
+  html[data-design=b] .wallet-art:hover, html[data-design=b] .ubs-v-cards .ubs-row:hover, html[data-design=b] .cal-agenda .calendar-event:hover, html[data-design=b] .cal-timeline-item:hover { transform: translateY(-2px); }
+  html:is([data-design=b],[data-design=p]) .wallet-art[aria-pressed="true"] { transform: translateY(-4px); }
+  html:is([data-design=b],[data-design=p]) .cc-nd-main:is([data-days="0"], [data-days="1"], [data-days="2"], [data-days="3"]) .cc-nd-countdown::before { animation: b-pulse 1.6s ease-in-out infinite; }
+  html:is([data-design=b],[data-design=p]) .money { transition: color 180ms; }
+}
+@keyframes b-tile-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes b-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.5); } }
+
+/* ==========================================================================
+   Tablet / phone
+   ========================================================================== */
+@media (max-width: 1100px) {
+  html:is([data-design=b],[data-design=p]) .home-month .bento > .cc-accounting { grid-column: span 6; }
+  html:is([data-design=b],[data-design=p]) .home-month .bento > .cc-bank,
+  html:is([data-design=b],[data-design=p]) .home-month .bento > .cc-tile:not(.cc-accounting):not(.cc-bank) { grid-column: span 3; }
+  html:is([data-design=b],[data-design=p]) .home-coming .bento > .cc-next-debit-hero, html:is([data-design=b],[data-design=p]) .home-coming .bento > .cc-future { grid-column: span 6; }
+  html:is([data-design=b],[data-design=p]) .cc-nd-layout { grid-template-columns: minmax(0, 1fr); }
+  html[data-design=b] .cal-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "horizon" "grid" "agenda"; }
+  html:is([data-design=b],[data-design=p]) .cal-split { grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: 24px; }
+}
+@media (max-width: 860px) {
+  html[data-design=b] { --topbar-h: 52px; }
+  html[data-design=b] .layout-topbar { flex-wrap: wrap; padding: 6px 14px 8px; gap: 4px 8px; }
+  html[data-design=b] .layout-topbar .header { flex-basis: 100%; min-height: 40px; }
+  html[data-design=b] .layout-topbar .filter-strip { flex: 1 1 100%; }
+  html[data-design=b] .breadcrumbs { display: none; } /* p keeps breadcrumbs on phones (navigation + journey spec) */
+  html:is([data-design=b],[data-design=p]) .layout-content { padding: 14px 14px calc(160px + env(safe-area-inset-bottom, 0px)); }
+  /* Floating pill bottom bar. */
+  html:is([data-design=b],[data-design=p]) .bottom-nav { inset-inline: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); min-height: 60px; padding: 4px 6px; border: 0; border-radius: 999px; background: var(--surface); box-shadow: var(--ring-hairline), var(--elev-3); }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    html:is([data-design=b],[data-design=p]) .bottom-nav { background: color-mix(in srgb, var(--surface) 82%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
+  }
+  html:is([data-design=b],[data-design=p]) .bottom-nav-item { border-radius: 999px; min-height: 50px; }
+  html:is([data-design=b],[data-design=p]) .quick-add-fab { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 600px) {
+  html:is([data-design=b],[data-design=p]) .cc-hero { padding: 10px 14px; }
+  html:is([data-design=b],[data-design=p]) .cc-hero-month { font-size: 18px; }
+  html:is([data-design=b],[data-design=p]) .cc-hero-actions { width: 100%; flex-wrap: nowrap; }
+  html:is([data-design=b],[data-design=p]) .cc-hero-actions .btn { flex: 0 1 auto; min-width: 0; padding-inline: 12px; font-size: 13px; }
+  html:is([data-design=b],[data-design=p]) .cc-hero-actions .btn-primary { flex: 1 1 auto; }
+  html:is([data-design=b],[data-design=p]) .cc-next-debit-hero { padding: 18px 16px; border-radius: 20px; }
+  html:is([data-design=b],[data-design=p]) .cc-nd-main .stat-big { font-size: 36px; }
+  html:is([data-design=b],[data-design=p]) .ubs-v-cards .ubs-list { grid-auto-columns: 260px; margin-inline: -4px; }
+  html:is([data-design=b],[data-design=p]) .ubs-v-cards .ubs-row { min-height: 150px; }
+  html:is([data-design=b],[data-design=p]) .ubs-v-cards .ubs-amount { font-size: 24px; }
+  html[data-design=b] .cc-future .timeline { grid-template-columns: minmax(0, 1fr); }
+  html:is([data-design=b],[data-design=p]) .wallet-carousel { grid-auto-columns: 82%; }
+  html:is([data-design=b],[data-design=p]) .ubs-v-band { padding: 16px 18px; }
+  html:is([data-design=b],[data-design=p]) .ubs-v-band .ubs-count { font-size: 22px; }
+  html:is([data-design=b],[data-design=p]) .hub-tabs { width: auto; overflow-x: auto; border-radius: 16px; }
+  html:is([data-design=b],[data-design=p]) .cal-summary > .kpi-row { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  html:is([data-design=b],[data-design=p]) .cal-split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html:is([data-design=b],[data-design=p]) .cal-split-tile { padding: 6px 14px; }
+  html[data-design=b] .cal-timeline { grid-auto-columns: 82%; }
+  html[data-design=b] .cal-agenda-day { grid-template-columns: minmax(0, 1fr); }
+  html[data-design=b] .cal-agenda .calendar-event { grid-template-columns: auto minmax(0, 1fr); }
+}
+
+/* Phone: every tile takes the single column (beats the per-band spans above, which would add implicit columns). */
+@media (max-width: 600px) {
+  html:is([data-design=b],[data-design=p]) .command-center .cc-band > .bento > :is(*, .cc-tile.cc-tile.cc-tile.cc-tile.cc-tile) { grid-column: 1 / -1; }
+  html:is([data-design=b],[data-design=p]) .cc-hero-actions { flex-wrap: wrap; }
+  html:is([data-design=b],[data-design=p]) .cc-hero-actions .btn { flex: 0 0 auto; white-space: nowrap; font-size: 13px; padding-inline: 10px; }
+}
+
+
+/* ==========================================================================
+   Fix round (visual QA)
+   ========================================================================== */
+html:is([data-design=b],[data-design=p]) .card-id-mark { display: inline-flex; align-items: center; gap: 2px; padding: 0 8px; border-radius: 999px; background: var(--certainty-estimated-bg); color: var(--certainty-estimated-ink); font-size: 11px; font-weight: 650; line-height: 20px; white-space: nowrap; vertical-align: middle; }
+html:is([data-design=b],[data-design=p]) .ubs-v-cards .card-id-mark { background: color-mix(in srgb, var(--card-art-base) 45%, transparent); color: var(--card-art-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--card-art-ink) 40%, transparent); }
+html[data-design=b] .cc-future .timeline-amount:has(.money-unknown) .certainty-chip-unknown { display: none; }
+
+/* Dashboard: tighter rhythm so the month band's tops reach the fold. */
+html:is([data-design=b],[data-design=p]) .command-center { gap: 16px; }
+html:is([data-design=b],[data-design=p]) .home-section { gap: 8px; }
+html:is([data-design=b],[data-design=p]) .home-section-title { font-size: 17px; }
+html:is([data-design=b],[data-design=p]) .cc-hero { padding: 8px 18px; gap: 4px; }
+html:is([data-design=b],[data-design=p]) .cc-hero-actions .btn { min-height: 34px; padding: 4px 14px; }
+html:is([data-design=b],[data-design=p]) .cc-next-debit-hero { padding: 16px 22px; gap: 8px; }
+html:is([data-design=b],[data-design=p]) .cc-nd-main .stat-big { font-size: 42px; }
+html[data-design=b] .cc-future { gap: 8px; padding: 14px 18px; }
+html[data-design=b] .cc-future .timeline { gap: 6px 12px; }
+html[data-design=b] .cc-future .timeline-item { padding: 5px 12px; }
+
+/* Wallet carousel: wraps on desktop — no clipped first or last card. */
+@media (min-width: 861px) {
+  html:is([data-design=b],[data-design=p]) .wallet-carousel { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); overflow: visible; scroll-snap-type: none; padding: 6px 0 4px; }
+}
+@media (max-width: 860px) {
+  /* Phone: a snap row that starts and ends inside the gutter, so the edge cards are whole. */
+  html:is([data-design=b],[data-design=p]) .wallet-carousel { grid-auto-columns: 78%; padding: 8px 14px 12px; margin-inline: -14px; scroll-padding-inline: 14px; }
+  html[data-design=b] .overview-strip { flex-direction: row; flex-wrap: nowrap; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 8px; }
+  html[data-design=b] .overview-chip { flex: 0 0 auto; min-width: 160px; padding: 10px 14px; border-radius: 16px; }
+  html[data-design=b] .overview-chip-value { font-size: 20px; }
+  html:is([data-design=b],[data-design=p]) .future-page .future-heading p { display: none; }
+  html[data-design=b] .future-page .future-heading h2 { font-size: 22px; }
+  html:is([data-design=b],[data-design=p]) .ubs-v-band { min-height: 0; padding: 12px 16px; border-radius: 18px; }
+  html:is([data-design=b],[data-design=p]) .ubs-v-band .ubs-count { font-size: 18px; }
+  html:is([data-design=b],[data-design=p]) .ubs-v-band .ubs-range { font-size: 13px; }
+  html[data-design=b] .wallet-bento { gap: 10px; }
+  html[data-design=b] .wallet-hero { padding: 14px 16px; }
+}
+
+/* Calendar: the stats as one compact ribbon; "הקרוב" shorter so the month grid reaches the fold. */
+html:is([data-design=b],[data-design=p]) .cal-summary { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.5fr); gap: 0; align-items: stretch; padding: 4px; border-radius: 22px; background: var(--surface-inset); box-shadow: var(--ring-hairline); }
+html:is([data-design=b],[data-design=p]) .cal-summary > .kpi-row { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); gap: 4px; margin: 0; }
+html:is([data-design=b],[data-design=p]) .cal-summary > .kpi-row > * { grid-column: auto; }
+html:is([data-design=b],[data-design=p]) .cal-summary .summary-card { grid-template-columns: 30px minmax(0, 1fr); column-gap: 8px; min-height: 64px; padding: 8px 12px; border-radius: 18px; background: var(--surface); box-shadow: var(--elev-1); }
+html:is([data-design=b],[data-design=p]) .cal-summary .summary-card-label { font-size: 12px; }
+html:is([data-design=b],[data-design=p]) .cal-summary .summary-card-label > .ui-icon { width: 30px; height: 30px; padding: 7px; border-radius: 10px; grid-row: 1 / span 2; }
+html:is([data-design=b],[data-design=p]) .cal-summary .summary-card-value { font-size: 18px; letter-spacing: -0.3px; }
+html:is([data-design=b],[data-design=p]) .cal-summary .ks-more { font-size: 11px; }
+html:is([data-design=b],[data-design=p]) .cal-summary .summary-card-sub, html:is([data-design=b],[data-design=p]) .cal-summary .summary-card-footnote { font-size: 11px; margin: 0; }
+html:is([data-design=b],[data-design=p]) .cal-summary .cal-split { padding: 0 0 0 0; margin-inline-start: 4px; gap: 4px; border-radius: 0; background: transparent; box-shadow: none; }
+html:is([data-design=b],[data-design=p]) .cal-summary .cal-split-tile { min-height: 64px; padding: 6px 12px; border-radius: 18px; }
+html:is([data-design=b],[data-design=p]) .cal-summary .cal-split-title { font-size: 12px; }
+html:is([data-design=b],[data-design=p]) .cal-summary .cal-split-value, html:is([data-design=b],[data-design=p]) .cal-summary .cal-split-count, html:is([data-design=b],[data-design=p]) .cal-summary .cal-split-value .money-lg { font-size: 16px; }
+html:is([data-design=b],[data-design=p]) .cal-summary .cal-split-head .certainty-chip { font-size: 10px; padding: 0 6px; }
+html[data-design=b] .cal-pane-horizon { padding: 14px 18px; }
+html[data-design=b] .cal-pane-horizon .cal-section-head { margin-bottom: 8px; }
+html[data-design=b] .cal-pane-horizon .cal-section-title { font-size: 19px; }
+html[data-design=b] .cal-timeline-item { gap: 6px; padding: 10px 14px; }
+html[data-design=b] .cal-timeline-foot .cal-check-btn { min-block-size: 32px; }
+html[data-design=b] .cal-timeline-figures .cal-amount { font-size: 18px; }
+@media (max-width: 1100px) {
+  html:is([data-design=b],[data-design=p]) .cal-summary { grid-template-columns: minmax(0, 1fr); border-radius: 22px; }
+  html:is([data-design=b],[data-design=p]) .cal-summary .cal-split { margin: 4px 0 0; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  /* Phone: one horizontal strip, ≤ 88px tall. */
+  html:is([data-design=b],[data-design=p]) .page-shell-summary { min-width: 0; max-width: 100%; }
+  html:is([data-design=b],[data-design=p]) .cal-summary { display: flex; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; gap: 4px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; max-height: 88px; scroll-snap-type: x proximity; }
+  html:is([data-design=b],[data-design=p]) .cal-summary > .kpi-row, html:is([data-design=b],[data-design=p]) .cal-summary .cal-split { display: flex; flex: 0 0 auto; gap: 4px; margin: 0; padding: 0; }
+  html:is([data-design=b],[data-design=p]) .cal-summary .summary-card, html:is([data-design=b],[data-design=p]) .cal-summary .cal-split-tile { flex: 0 0 auto; width: auto; min-width: 136px; max-width: 200px; min-height: 0; height: 80px; box-sizing: border-box; scroll-snap-align: start; overflow: hidden; }
+  html:is([data-design=b],[data-design=p]) .cal-summary .summary-card-sub { display: none; } /* the card-overlap footnote stays visible on a phone */
+}
+
+/* Phone header: the upload link shows its icon only (its text stays as the accessible name), so title and actions share one row. */
+@media (max-width: 600px) {
+  html:is([data-design=b],[data-design=p]) .header-actions > a.btn { font-size: 0; gap: 0; min-width: 36px; padding-inline: 6px; }
+  html:is([data-design=b],[data-design=p]) .header-actions > a.btn .ui-icon { display: block; width: 20px; height: 20px; }
+  html:is([data-design=b],[data-design=p]) .layout-topbar .header { flex-wrap: nowrap; }
+  html:is([data-design=b],[data-design=p]) .header-actions { flex-wrap: nowrap; gap: 0; }
+  html:is([data-design=b],[data-design=p]) .header-title { font-size: 17px; white-space: nowrap; }
+}
+
+/* Calendar page rhythm: tighter so the month grid starts above the 900px fold. */
+html:is([data-design=b],[data-design=p]) .page-shell { gap: 12px; }
+html:is([data-design=b],[data-design=p]) .page-shell .hub-tabs { margin-bottom: 8px; }
+html[data-design=b] .cal-layout { gap: 14px; }
+html[data-design=b] .cal-timeline { padding-bottom: 4px; }
+html[data-design=b] .cal-timeline-item { padding: 8px 12px; gap: 4px; }
+html[data-design=b] .cal-timeline-foot .cal-check-btn { min-block-size: 30px; padding-inline: 10px; }
+html[data-design=b] .cal-timeline-title .cal-kind { inline-size: 26px; block-size: 26px; }
+html:is([data-design=b],[data-design=p]) .cal-summary .summary-card { min-height: 56px; padding: 6px 12px; }
+html:is([data-design=b],[data-design=p]) .cal-summary .cal-split-tile { min-height: 56px; }
+
+/* Phone calendar: keep the view switch's grid area (a missing area added an implicit column and widened the page). */
+@media (max-width: 720px) {
+  html[data-design=b] .cal-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "switch" "horizon" "agenda" "grid"; }
+  html[data-design=b] .cal-layout[data-view="grid"] { grid-template-areas: "switch" "horizon" "grid"; }
+}
+html:is([data-design=b],[data-design=p]) .cal-split-tile, html:is([data-design=b],[data-design=p]) .cal-summary { position: relative; } /* keeps the visually hidden hint inside the scroll strip */
+@media (max-width: 600px) {
+  html:is([data-design=b],[data-design=p]) .cal-summary .summary-card:first-child { min-width: 230px; max-width: 260px; }
+  html:is([data-design=b],[data-design=p]) .cal-summary .summary-card-value { font-size: 16px; line-height: 1.25; }
+  html:is([data-design=b],[data-design=p]) .cal-summary .summary-card { row-gap: 0; padding-block: 6px; }
+  html:is([data-design=b],[data-design=p]) .cal-summary { max-height: none; }
+  html:is([data-design=b],[data-design=p]) .cal-summary .summary-card:first-child { height: auto; min-height: 80px; }
+  html:is([data-design=b],[data-design=p]) .cal-summary .summary-card-footnote { font-size: 11px; line-height: 1.35; white-space: normal; }
+}

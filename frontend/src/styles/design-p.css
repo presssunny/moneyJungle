@@ -1,0 +1,382 @@
+/* ==========================================================================
+   UX2 design P — "Premium Pro" = B (Premium Wallet) look + A (Compact Pro) density.
+   design-b.css applies to p through html:is([data-design=b],[data-design=p]) (minus a b-only list);
+   named A groups apply through html:is([data-design=a],[data-design=p]). This file holds only the
+   p tokens and deltas; it loads last, so for p it beats both. Tokens only — all 8 themes follow.
+   ========================================================================== */
+
+/* ---- Tokens ---- */
+html[data-design=p] {
+  --topbar-h: 48px;
+  --sidebar-w: 216px;
+  --pad-tile: 12px 16px;
+  --pad-card: 16px;
+  --gap-lg: 12px;
+  --radius-surface: 16px;
+  --radius-lg: 12px;
+  --radius-control: 10px;
+  --hair-color: color-mix(in srgb, var(--text) 10%, var(--surface));
+  --hair: 1px solid var(--hair-color);
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-base: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-2xl: 24px;
+  --fs-3xl: 32px;
+}
+
+/* ---- Shell: B glass, A density ---- */
+html[data-design=p] .sidebar { padding: 0 12px 16px; }
+html[data-design=p] .sidebar-logo { margin-bottom: 8px; }
+html[data-design=p] .brand-mark { width: 30px; height: 30px; border-radius: 10px; }
+html[data-design=p] .sidebar-nav { gap: 2px; }
+html[data-design=p] .sidebar-item { min-height: 36px; padding: 6px 12px; font-size: 14px; }
+html[data-design=p] .sidebar-item .ui-icon { width: 18px; height: 18px; }
+
+html[data-design=p] .layout-topbar { gap: 8px 12px; min-height: var(--topbar-h); padding-inline: 24px; }
+html[data-design=p] .header-title { font-size: 18px; font-weight: 700; letter-spacing: -0.2px; line-height: 1.2; }
+html[data-design=p] .header-actions { gap: 2px; }
+html[data-design=p] .header-icon-btn,
+html[data-design=p] .header-logout { min-width: 32px; min-height: 32px; padding: 4px; }
+html[data-design=p] .header-actions .btn { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+html[data-design=p] .header-actions .ui-icon { width: 18px; height: 18px; }
+html[data-design=p] .month-select { min-height: 32px; font-size: 13px; }
+html[data-design=p] .filter-strip-label { font-size: 12px; }
+
+html[data-design=p] .layout-content { padding: 12px 24px 32px; gap: 16px; }
+html[data-design=p] .page-shell, html[data-design=p] .journey-page { gap: 12px; }
+html[data-design=p] .card { padding: var(--pad-card); }
+html[data-design=p] .btn { min-height: 36px; }
+html[data-design=p] .certainty-chip { min-height: 20px; padding: 0 8px; font-size: 11px; font-weight: 600; line-height: 18px; }
+
+/* ==========================================================================
+   Dashboard
+   ========================================================================== */
+html[data-design=p] .command-center { gap: 16px; }
+html[data-design=p] .home-section { gap: 8px; }
+html[data-design=p] .home-section-title { font-size: 15px; font-weight: 700; letter-spacing: 0; }
+
+/* Hero strip: one 44px line — month block · freshness (scrolls) · actions. */
+html[data-design=p] .cc-hero { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 12px; min-height: 44px; box-sizing: border-box; padding: 6px 14px; border-radius: 14px; }
+html[data-design=p] .cc-hero-head { display: contents; }
+html[data-design=p] .cc-hero-head > div:first-child { flex: 0 0 auto; flex-wrap: nowrap; gap: 0 10px; white-space: nowrap; }
+html[data-design=p] .cc-hero .tile-kicker { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+html[data-design=p] .cc-hero-month { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; line-height: 1.2; }
+html[data-design=p] .cc-hero-today { font-size: 12px; }
+html[data-design=p] .cc-freshness { order: 1; flex: 1 1 auto; min-width: 0; margin: 0; gap: 6px; padding-block: 0; }
+html[data-design=p] .cc-freshness > li { padding: 0 10px; line-height: 22px; font-size: 12px; }
+html[data-design=p] .cc-pending-chip { padding: 0 10px; line-height: 22px; }
+html[data-design=p] .cc-hero-actions { order: 2; flex: 0 0 auto; flex-wrap: nowrap; gap: 6px; }
+html[data-design=p] .cc-hero-actions .btn { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+
+/* Coming band: billing hero 7 + dense future 5. */
+html[data-design=p] .home-coming .bento > .cc-next-debit-hero { grid-column: span 7; }
+html[data-design=p] .home-coming .bento > .cc-future { grid-column: span 5; }
+html[data-design=p] .cc-next-debit-hero { gap: 10px; padding: 14px 18px; border-radius: 20px; align-content: space-between; }
+html[data-design=p] .cc-nd-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+html[data-design=p] .cc-nd-main { gap: 6px; }
+html[data-design=p] .cc-nd-main .stat-big { font-size: 40px; font-weight: 700; letter-spacing: -1px; }
+html[data-design=p] .cc-nd-when { font-size: 14px; }
+html[data-design=p] .cc-nd-countdown { padding: 0 10px; font-size: 15px; font-weight: 700; line-height: 24px; }
+html[data-design=p] .cc-nd-main[data-days] .cc-nd-countdown { background: color-mix(in srgb, var(--surface) 72%, transparent); color: var(--text); }
+html[data-design=p] .ubs-v-cards { gap: 8px; }
+html[data-design=p] .ubs-v-cards .ubs-head { font-size: 13px; font-weight: 650; }
+html[data-design=p] .ubs-v-cards .ubs-list { grid-auto-columns: 176px; gap: 10px; padding: 2px 2px 6px; }
+html[data-design=p] .ubs-v-cards .ubs-row { min-height: 104px; padding: 10px 12px; gap: 2px; border-radius: 16px; }
+html[data-design=p] .ubs-v-cards .ubs-amount { font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
+html[data-design=p] .ubs-v-cards .ubs-when { font-size: 13px; font-weight: 600; }
+html[data-design=p] .ubs-v-cards .ubs-card { font-size: 12px; }
+
+/* Future: A dense rows, all of them, no inner scroll. */
+html[data-design=p] .cc-future { gap: 6px; }
+html[data-design=p] .cc-future .timeline { max-height: none; overflow: visible; }
+html[data-design=p] .cc-future .timeline-item { min-height: 36px; box-sizing: border-box; padding-block: 4px; }
+html[data-design=p] .cc-future .timeline-amount { font-size: 14px; font-weight: 650; }
+
+/* Month band: accounting 6 (4 KPIs at L2), bank 3, cards 3; today band 4/5/3 (as A). */
+html[data-design=p] .cc-kpis .kpi-tile-value { font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
+html[data-design=p] .home-facts dd { font-size: 18px; font-weight: 650; }
+html[data-design=p] .home-today .bento > .home-status { grid-column: span 4; }
+html[data-design=p] .home-today .bento > .cc-tile:nth-child(2) { grid-column: span 5; }
+html[data-design=p] .home-today .bento > .cc-tile:nth-child(3) { grid-column: span 3; }
+html[data-design=p] .home-today .bento:not(:has(> :nth-child(3))) > .cc-tile:nth-child(2) { grid-column: span 8; }
+html[data-design=p] .cc-tile .tile-kicker { font-variant-caps: normal; letter-spacing: 0; font-size: 12px; font-weight: 500; }
+
+/* ==========================================================================
+   Wallet
+   ========================================================================== */
+html[data-design=p] .hub-tabs { margin-bottom: 12px; }
+html[data-design=p] .hub-overview { margin-bottom: 12px; }
+html[data-design=p] .overview-chip-value { font-size: 18px; font-weight: 650; }
+html[data-design=p] .future-page .future-heading h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.2px; }
+html[data-design=p] .ubs-v-band { min-height: 56px; box-sizing: border-box; margin-block: 0 12px; padding: 10px 20px; border-radius: 16px; gap: 6px 20px; }
+html[data-design=p] .ubs-v-band .ubs-count { font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
+html[data-design=p] .ubs-v-band .ubs-range { font-size: 14px; font-weight: 600; }
+html[data-design=p] .wallet-art { min-height: 164px; padding: 14px 16px; gap: 4px; border-radius: 16px; }
+html[data-design=p] .wallet-overview { min-height: 164px; padding: 14px 16px; border-radius: 16px; }
+html[data-design=p] .wallet-overview strong { font-size: 24px; }
+html[data-design=p] .wallet-art-next > .money { font-size: 24px; letter-spacing: -0.5px; }
+html[data-design=p] .wallet-art-next > time { display: inline-block; padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, var(--card-art-ink) 16%, transparent); font-size: 14px; font-weight: 650; line-height: 22px; }
+html[data-design=p] .wallet-bento { margin-block: 12px 0; }
+html[data-design=p] .wallet-bento .wallet-hero-compact { min-height: 44px; padding-block: 6px; }
+html[data-design=p] .wallet-bento .wallet-hero-compact > .money,
+html[data-design=p] .wallet-bento .wallet-hero-compact > .money-unknown { font-size: 18px; font-weight: 650; }
+@media (min-width: 861px) {
+  html[data-design=p] .wallet-carousel { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; padding-block: 0 4px; }
+}
+
+/* ==========================================================================
+   Calendar
+   ========================================================================== */
+html[data-design=p] .cal-summary .summary-card-value { font-size: 18px; font-weight: 650; }
+html[data-design=p] .cal-pane { border-radius: 16px; box-shadow: var(--elev-2); }
+html[data-design=p] .cal-pane-horizon .cal-section-head { margin-bottom: 6px; }
+html[data-design=p] .cal-timeline::before, html[data-design=p] .cal-timeline-item .timeline-dot { display: none; }
+html[data-design=p] .cal-timeline-item { gap: 2px 8px; padding: 6px 10px; padding-inline-start: 10px; border-radius: 10px; border-inline-start: 3px dashed var(--certainty-missing-border); }
+html[data-design=p] .cal-timeline-item:hover { background: var(--surface-hover); }
+html[data-design=p] .cal-timeline-when { font-size: 12px; }
+html[data-design=p] .cal-timeline-title { font-size: 14px; font-weight: 500; }
+html[data-design=p] .cal-timeline-figures .cal-amount { font-size: 14px; font-weight: 650; }
+html[data-design=p] .cal-agenda-day.is-today { box-shadow: inset 0 3px 0 var(--primary); padding-top: 11px; }
+html[data-design=p] .cal-cell-today { box-shadow: inset 0 0 0 2px var(--primary); }
+html[data-design=p] .page-shell-toolbar .btn { min-height: 32px; padding: 4px 12px; }
+html[data-design=p] .page-shell-selection:empty { display: none; }
+/* No empty row above the first disclosure (its top rule and padding were a blank line under the header). */
+html[data-design=p] .metric-explanation:first-child { border-top: 0; }
+html[data-design=p] .metric-explanation:first-child > summary { padding-block: 2px 6px; }
+/* "הקרוב" rail: each event on two lines — when · decision + בדיקה | title · amount + chip. */
+html[data-design=p] .cal-timeline-item { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+html[data-design=p] .cal-timeline-body { display: contents; }
+html[data-design=p] .cal-timeline-when { grid-column: 1; grid-row: 1; padding-inline-end: 0; }
+html[data-design=p] .cal-timeline-foot { grid-column: 2; grid-row: 1; flex-wrap: nowrap; justify-content: flex-end; gap: 6px; }
+html[data-design=p] .cal-timeline-title { grid-column: 1; grid-row: 2; gap: 6px; }
+html[data-design=p] .cal-timeline-title .cal-kind { inline-size: 22px; block-size: 22px; }
+html[data-design=p] .cal-timeline-title .cal-kind .ui-icon { width: 14px; height: 14px; }
+html[data-design=p] .cal-timeline-title .cal-kind-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+html[data-design=p] .cal-timeline-figures { grid-column: 2; grid-row: 2; flex-wrap: wrap; justify-content: flex-end; gap: 4px 6px; }
+html[data-design=p] .cal-timeline-foot .cal-check-btn { min-block-size: 24px; }
+
+/* ==========================================================================
+   Amount certainty — one system on every screen (shape + text, never colour alone)
+   ========================================================================== */
+html[data-design=p] .money { font-variant-numeric: tabular-nums; }
+/* Estimated ≈: one weight lighter + a dotted underline (kept in privacy mode: certainty is not secret). */
+html[data-design=p] :is(.ubs-row, .cc-nd-main, .timeline-item, .calendar-event, .cal-timeline-item, .wallet-hero):has(.certainty-chip-estimated) .money,
+html[data-design=p] .wallet-art-next[data-certainty="estimated"] .money { font-weight: 600; text-decoration: underline dotted; text-decoration-thickness: max(1.5px, .05em); text-underline-offset: .2em; text-decoration-color: var(--certainty-estimated-border); }
+html[data-design=p] .cc-next-debit-hero .cc-nd-main:has(.certainty-chip-estimated) .money { text-decoration-color: color-mix(in srgb, var(--hero-ink) 55%, transparent); }
+html[data-design=p] .ubs-v-cards .ubs-row:has(.certainty-chip-estimated) .money,
+html[data-design=p] .wallet-art-next[data-certainty="estimated"] .money { text-decoration-color: color-mix(in srgb, var(--card-art-ink) 55%, transparent); }
+/* Chips: actual solid, estimated dotted, unknown dashed (one border style per level). */
+html[data-design=p] .certainty-chip { border-width: 1px; border-style: solid; border-radius: 999px; }
+html[data-design=p] .certainty-chip-estimated { border-style: dotted; }
+html[data-design=p] .certainty-chip-unknown { border-style: dashed; }
+/* Unknown ?: the existing "לא ידוע" badge as a dashed outline pill; the duplicate unknown chip folds away. */
+html[data-design=p] .uncert-badge-unknown,
+html[data-design=p] .cal-amount .uncert-badge-unknown { display: inline-block; padding: 0 8px; border: 1px dashed var(--certainty-missing-border); border-radius: 999px; background: transparent; color: var(--text); font-size: .85em; font-weight: 600; line-height: 1.5; }
+html[data-design=p] .ubs-v-cards .uncert-badge-unknown,
+html[data-design=p] .cc-next-debit-hero .uncert-badge-unknown { border-color: color-mix(in srgb, var(--card-art-ink) 60%, transparent); color: inherit; }
+html[data-design=p] .cc-next-debit-hero .uncert-badge-unknown { border-color: color-mix(in srgb, var(--hero-ink) 60%, transparent); }
+html[data-design=p] :is(.ubs-row, .wallet-hero, .cc-nd-main):has(.uncert-badge-unknown) .certainty-chip-unknown { display: none; }
+/* Rails on list rows: solid actual, dotted estimated, dashed unknown. */
+html[data-design=p] .cc-future .timeline-item,
+html[data-design=p] .wallet-bento .wallet-hero-compact { padding-inline-start: 10px; border-inline-start: 3px dashed var(--certainty-missing-border); }
+html[data-design=p] .cal-agenda .calendar-event { border-inline-start: 3px dashed var(--certainty-missing-border); }
+html[data-design=p] :is(.cc-future .timeline-item, .wallet-bento .wallet-hero-compact, .cal-agenda .calendar-event, .cal-timeline-item):has(.certainty-chip-verified) { border-inline-start: 3px solid var(--certainty-verified); }
+html[data-design=p] :is(.cc-future .timeline-item, .wallet-bento .wallet-hero-compact, .cal-agenda .calendar-event, .cal-timeline-item):has(.certainty-chip-reported) { border-inline-start: 3px solid var(--certainty-reported); }
+html[data-design=p] :is(.cc-future .timeline-item, .wallet-bento .wallet-hero-compact, .cal-agenda .calendar-event, .cal-timeline-item):has(.certainty-chip-estimated) { border-inline-start: 3px dotted var(--certainty-estimated); }
+
+/* ---- Motion (only without reduced motion): B lifts for card art, none for list rows ---- */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-design=p] .wallet-art, html[data-design=p] .ubs-v-cards .ubs-row { transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
+  html[data-design=p] .wallet-art:hover, html[data-design=p] .ubs-v-cards .ubs-row:hover { transform: translateY(-2px); }
+}
+
+/* ==========================================================================
+   Tablet / phone
+   ========================================================================== */
+@media (max-width: 1100px) {
+  html[data-design=p] .home-coming .bento > .cc-next-debit-hero, html[data-design=p] .home-coming .bento > .cc-future { grid-column: span 6; }
+  html[data-design=p] .home-month .bento > .cc-accounting { grid-column: span 12; }
+  html[data-design=p] .home-month .bento > .cc-bank,
+  html[data-design=p] .home-month .bento > .cc-tile:not(.cc-accounting):not(.cc-bank) { grid-column: span 6; }
+  html[data-design=p] .home-today .bento > .cc-tile { grid-column: span 3; }
+  html[data-design=p] .home-today .bento > .home-status { grid-column: span 6; }
+}
+@media (max-width: 860px) {
+  html[data-design=p] .layout-topbar { flex-wrap: nowrap; padding: 0 12px; gap: 0 8px; }
+  html[data-design=p] .layout-topbar { box-sizing: border-box; height: var(--topbar-h); }
+  html[data-design=p] .layout-topbar .header { flex: 1 1 auto; flex-wrap: nowrap; min-height: 0; }
+  html[data-design=p] .month-selector { padding: 0 2px; gap: 0; }
+  html[data-design=p] .month-select { padding-inline: 18px 4px; background-position: calc(0% + 5px) center, calc(0% + 10px) center; }
+  html[data-design=p] .header > div:first-child { flex: 1 1 auto; min-width: 48px; overflow: hidden; }
+  html[data-design=p] .header-title { min-width: 48px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html[data-design=p] .header-actions { flex: 0 0 auto; flex-wrap: nowrap; gap: 0; }
+  html[data-design=p] .header-actions .btn, html[data-design=p] .header-icon-btn, html[data-design=p] .header-logout { min-width: 36px; min-height: 36px; padding: 4px 6px; }
+  html[data-design=p] .header-actions > a.btn { font-size: 0; gap: 0; padding-inline: 6px; }
+  html[data-design=p] .header-actions > a.btn .ui-icon { display: block; width: 20px; height: 20px; }
+  html[data-design=p] .layout-topbar .filter-strip { flex: 0 0 auto; }
+  html[data-design=p] .filter-strip-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  html[data-design=p] .layout-content { padding: 12px 12px calc(84px + env(safe-area-inset-bottom, 0px)); }
+  html[data-design=p] .wallet-carousel { padding: 6px 12px 10px; margin-inline: -12px; scroll-padding-inline: 12px; }
+  html[data-design=p] .ubs-v-band { min-height: 48px; padding: 8px 14px; border-radius: 14px; }
+  html[data-design=p] .ubs-v-band .ubs-count { font-size: 18px; }
+  html[data-design=p] .wallet-bento .wallet-hero-compact { min-height: 56px; }
+}
+@media (max-width: 600px) {
+  html[data-design=p] { --pad-tile: 12px 14px; }
+  html[data-design=p] .layout-topbar--dashboard { flex-wrap: wrap; height: auto; padding-block: 4px; row-gap: 4px; }
+  html[data-design=p] .layout-topbar--dashboard .header { flex-basis: 100%; }
+  html[data-design=p] .layout-topbar--dashboard .filter-strip { flex: 1 1 100%; min-height: 36px; }
+  html[data-design=p] .layout-topbar--dashboard .header-actions :is(a, button) { min-width: 44px; min-height: 44px; }
+  html[data-design=p] .cc-hero { flex-wrap: wrap; gap: 4px 8px; padding: 6px 12px; }
+  html[data-design=p] .cc-hero-head > div:first-child { flex: 1 1 auto; }
+  html[data-design=p] .cc-hero-month { font-size: 17px; }
+  html[data-design=p] .cc-hero-actions { order: 1; flex: 1 1 100%; width: auto; flex-wrap: wrap; gap: 6px; } /* wrap: no half-hidden button */
+  html[data-design=p] .cc-hero-actions .btn { flex: 0 0 auto; min-height: 32px; white-space: nowrap; }
+  html[data-design=p] .cc-freshness { order: 2; flex: 1 1 100%; }
+  html[data-design=p] .cc-next-debit-hero { padding: 12px 14px; }
+  html[data-design=p] .cc-nd-main .stat-big { font-size: 34px; }
+  html[data-design=p] .ubs-v-cards .ubs-list { grid-auto-columns: 240px; margin-inline: 0; }
+  html[data-design=p] .ubs-v-cards .ubs-row { min-height: 132px; }
+  html[data-design=p] .cal-agenda .calendar-event { grid-template-columns: auto minmax(0, 1fr); }
+}
+@media (max-width: 360px) {
+  html[data-design=p] .layout-topbar { flex-wrap: wrap; height: auto; padding-bottom: 4px; }
+  html[data-design=p] .layout-topbar .filter-strip { flex: 1 1 100%; min-height: 36px; }
+}
+
+/* ==========================================================================
+   Fix round (visual QA + Banker)
+   ========================================================================== */
+/* Dashboard: the billing hero uses its width — the next debit beside the other card bills; the today band hugs its content. */
+html[data-design=p] .cc-nd-layout { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: 12px 20px; }
+@media (min-width: 601px) { html[data-design=p] .ubs-v-cards .ubs-list { grid-auto-columns: minmax(168px, 1fr); } }
+html[data-design=p] .home-today .bento { align-items: start; }
+html[data-design=p] .cc-band .cc-span-full { padding-block: 0; }
+html[data-design=p] .home-section { gap: 6px; }
+html[data-design=p] .cc-accounting .metric-explanation > summary { padding-block: 4px; }
+html[data-design=p] .card-id-mark { font-size: 11px; }
+
+/* Wallet: card art of one height; the date on its own line under the amount; "לא ידוע" legible on the gradient. */
+html[data-design=p] .wallet-carousel { align-items: start; }
+html[data-design=p] .wallet-art, html[data-design=p] .wallet-overview { height: 176px; min-height: 0; box-sizing: border-box; }
+html[data-design=p] .wallet-art-next { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; gap: 4px 8px; font-size: 0; }
+html[data-design=p] .wallet-art-next:not(:has(time)) { font-size: 13px; }
+html[data-design=p] .wallet-art-next > span:first-child { flex-basis: auto; font-size: 12px; }
+html[data-design=p] .wallet-art-next > .money { font-size: 24px; }
+html[data-design=p] .wallet-art-next > .money-unknown { font-size: 14px; }
+html[data-design=p] .wallet-art .money-unknown, html[data-design=p] .wallet-art .money-unknown .mono { color: var(--card-art-ink); }
+html[data-design=p] .wallet-art .uncert-badge-unknown { font-size: 12px; color: var(--card-art-ink); border-color: color-mix(in srgb, var(--card-art-ink) 70%, transparent); background: color-mix(in srgb, var(--card-art-base) 60%, transparent); }
+html[data-design=p] .wallet-hero-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; }
+
+/* Calendar ribbon: labels on one line (smaller icon). */
+html[data-design=p] .cal-summary .summary-card { grid-template-columns: 22px minmax(0, 1fr); column-gap: 6px; }
+html[data-design=p] .cal-summary .summary-card-label { white-space: nowrap; }
+html[data-design=p] .cal-summary .summary-card-label > .ui-icon { width: 22px; height: 22px; padding: 4px; border-radius: 6px; }
+html[data-design=p] .cal-summary > .kpi-row { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.1fr); }
+
+@media (min-width: 861px) {
+  /* "+ תזכורת" sits on the hub-tabs row (the tabs are a fit-content pill at the inline start). */
+  html[data-design=p] .page-shell:has(> .cal-layout) { position: relative; }
+  html[data-design=p] .page-shell:has(> .cal-layout) > .page-shell-toolbar { position: absolute; inset-block-start: -50px; inset-inline-end: 0; margin: 0; }
+}
+@media (max-width: 1100px) {
+  html[data-design=p] .cc-nd-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  /* The add button sits beside the floating nav, not over the content; the design tab is a sliver in the gutter. */
+  html[data-design=p] .bottom-nav { inset-inline-start: 80px; inset-inline-end: 12px; }
+  html[data-design=p] .quick-add-fab { inset-inline-start: 12px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+  html[data-design=p] .design-switcher { inset-block-end: calc(150px + env(safe-area-inset-bottom, 0px)); }
+  html[data-design=p] .design-switcher-toggle { writing-mode: vertical-rl; width: 11px; min-height: 0; padding: 6px 0; font-size: 9px; line-height: 11px; border-radius: 6px 0 0 6px; overflow: hidden; }
+}
+@media (max-width: 600px) {
+  /* Wallet billing rows: name + mark | amount, then date + countdown | chip (source text for screen readers). */
+  html[data-design=p] .wallet-bento .wallet-hero-compact { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "head amount" "when meta"; min-height: 0; row-gap: 2px; padding-block: 6px; }
+  html[data-design=p] .wallet-bento .wallet-hero-compact:has(> .wallet-hero-meta:nth-child(2)) { grid-template-areas: "head meta"; }
+  html[data-design=p] .wallet-bento .wallet-hero-when > span { font-size: 0; }
+  html[data-design=p] .wallet-bento .wallet-hero-when > span > time { font-size: 12px; }
+  html[data-design=p] .wallet-bento .wallet-hero-compact > .wallet-hero-meta { justify-self: end; flex-wrap: nowrap; }
+  html[data-design=p] .wallet-bento .wallet-hero-compact:has(> .wallet-hero-when) .wallet-hero-meta > span:not(.certainty-chip) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* Calendar agenda: one compact row per event; the day as a short heading line. */
+  html[data-design=p] .cal-agenda-day { gap: 2px; padding-block: 4px; }
+  html[data-design=p] .cal-agenda-date { flex-direction: row; align-items: baseline; gap: 6px; min-block-size: 0; padding: 2px 4px; }
+  html[data-design=p] .cal-agenda-daynum { font-size: 16px; }
+  html[data-design=p] .cal-agenda-events { gap: 2px; }
+  html[data-design=p] .cal-agenda .calendar-event { grid-template-columns: minmax(0, 1fr) auto; min-height: 0; padding: 4px 8px; gap: 2px 8px; }
+  html[data-design=p] .cal-agenda .calendar-event > .cal-kind { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  html[data-design=p] .cal-agenda .cal-event-main { gap: 2px; }
+  html[data-design=p] .cal-agenda .cal-event-meta { gap: 4px; }
+  html[data-design=p] .cal-agenda .cal-event-side { grid-column: auto; flex-direction: column; align-items: flex-end; justify-content: center; gap: 0; }
+  html[data-design=p] .cal-agenda .cal-check-btn { min-block-size: 22px; padding-block: 0; }
+  /* Calendar summary: the KPIs as one scrolling row, the four certainty pills always in view. */
+  html[data-design=p] .cal-summary { display: grid; grid-template-columns: minmax(0, 1fr); overflow: visible; gap: 4px; }
+  html[data-design=p] .cal-summary > .kpi-row { display: flex; overflow-x: auto; scrollbar-width: none; }
+  html[data-design=p] .cal-summary .summary-card { height: auto; min-height: 56px; }
+  html[data-design=p] .cal-summary .cal-split { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0; }
+  html[data-design=p] .cal-summary .cal-split-tile { min-width: 0; max-width: none; height: auto; min-height: 44px; padding: 4px 6px; grid-template-areas: "head" "value"; grid-template-columns: minmax(0, 1fr); }
+  html[data-design=p] .cal-summary .cal-split-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  html[data-design=p] .cal-summary .cal-split-value, html[data-design=p] .cal-summary .cal-split-count, html[data-design=p] .cal-summary .cal-split-value .money-lg { font-size: 13px; }
+}
+@media (max-width: 420px) {
+  /* Narrow phone header: settings lives in "עוד", so the title has room. */
+  html[data-design=p] .header-actions > a.header-icon-btn { display: none; }
+  html[data-design=p] .header-actions .btn, html[data-design=p] .header-icon-btn, html[data-design=p] .header-logout { min-width: 32px; padding-inline: 3px; }
+  html[data-design=p] .header-title { font-size: 15px; }
+  html[data-design=p] .month-select { font-size: 12px; padding-inline: 14px 2px; background-position: calc(0% + 3px) center, calc(0% + 8px) center; }
+}
+/* "הקרוב" rail: the title wraps beside a card mark; the chip may wrap under the amount. */
+html[data-design=p] .cal-timeline-title { flex-wrap: wrap; row-gap: 2px; }
+html[data-design=p] .cal-timeline-title a { flex: 1 1 auto; min-width: 4em; }
+html[data-design=p] .cal-timeline-figures { max-inline-size: 200px; }
+@media (max-width: 600px) {
+  /* Agenda row: name | amount + בדיקה, then the chips on one line under it. */
+  html[data-design=p] .cal-agenda .calendar-event { grid-template-areas: "title side" "meta meta"; align-items: center; }
+  html[data-design=p] .cal-agenda .cal-event-main { display: contents; }
+  html[data-design=p] .cal-agenda .calendar-event-title { grid-area: title; min-width: 0; }
+  html[data-design=p] .cal-agenda .cal-event-meta { grid-area: meta; }
+  html[data-design=p] .cal-agenda .cal-event-side { grid-area: side; flex-direction: row; align-items: center; gap: 6px; }
+  html[data-design=p] .cal-pane .cal-section-head { margin-bottom: 4px; }
+}
+html[data-design=p] .metric-explanation:first-child { margin-block: 0; }
+@media (max-width: 600px) {
+  html[data-design=p] .cal-agenda .calendar-event { padding-inline: 6px 4px; }
+  html[data-design=p] .cal-agenda .cal-event-meta { gap: 3px; }
+  html[data-design=p] .cal-agenda .cal-event-meta .certainty-chip, html[data-design=p] .cal-agenda .cal-event-meta .card-id-mark, html[data-design=p] .cal-agenda .cal-decision { padding-inline: 5px; }
+  html[data-design=p] .cal-pane { padding: 10px 10px; }
+}
+
+/* ==========================================================================
+   Final gate
+   ========================================================================== */
+html[data-design=p] .card-select-cell { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+html[data-design=p] .cc-freshness > li:has(.card-id-mark) { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 600px) {
+  /* Calendar summary on a phone: every tile in view — month total across, then the two KPIs, then the four certainty pills. */
+  html[data-design=p] .cal-summary > .kpi-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; gap: 4px; }
+  html[data-design=p] .cal-summary .summary-card,
+  html[data-design=p] .cal-summary .summary-card:first-child { grid-template-columns: minmax(0, 1fr); min-width: 0; max-width: none; width: auto; height: auto; min-height: 0; padding: 6px 10px; }
+  html[data-design=p] .cal-summary .summary-card:first-child { grid-column: 1 / -1; }
+  html[data-design=p] .cal-summary .summary-card > * { grid-column: 1; }
+  html[data-design=p] .cal-summary .summary-card-label > .ui-icon { display: none; }
+  html[data-design=p] .cal-summary .summary-card-value { font-size: 15px; }
+}
+@media (max-width: 600px) {
+  html[data-design=p] .cal-summary { padding: 3px; gap: 3px; }
+  html[data-design=p] .cal-summary > .kpi-row { gap: 3px; }
+  html[data-design=p] .cal-summary .summary-card, html[data-design=p] .cal-summary .summary-card:first-child { padding: 4px 10px; border-radius: 14px; }
+  html[data-design=p] .cal-summary .summary-card-label { font-size: 11px; line-height: 1.3; }
+  html[data-design=p] .cal-summary .summary-card-value { line-height: 1.2; }
+  html[data-design=p] .cal-summary .cal-split { gap: 3px; }
+  html[data-design=p] .cal-summary .cal-split-tile { min-height: 0; padding: 3px 6px; border-radius: 14px; }
+  html[data-design=p] .metric-explanation:first-child > summary { padding-block: 0 4px; }
+}
+
+/* 320px release fix: a freshness chip (now carrying the identity mark) was nowrap + flex 0 0 auto, so its ~300px min-content
+   widened the whole phone layout (layout viewport 342px at a 320px screen). Let it shrink and wrap on narrow screens. */
+@media (max-width: 480px) {
+  html[data-design=p] .cc-freshness > li { flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: normal; }
+  html[data-design=p] .cc-freshness .freshness-stamp { white-space: normal; flex-wrap: wrap; }
+}

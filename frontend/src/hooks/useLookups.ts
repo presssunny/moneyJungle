@@ -38,6 +38,7 @@ export function useLookups() {
   },[reload]);
 
   const expenseCategories = categories.filter((c) => c.type === "expense");
+  const incomeCategories = categories.filter((c) => c.type === "income");
 
-  return { categories, expenseCategories, paymentMethods, failed, reload };
+  return { categories, expenseCategories, incomeCategories, paymentMethods, failed, reload };
 }

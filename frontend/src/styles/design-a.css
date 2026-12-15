@@ -1,0 +1,424 @@
+/* ==========================================================================
+   UX2 proposal A — "Compact Pro". Trading-desk density: one continuous surface per band,
+   hairlines instead of boxes, every money figure tabular and above the fold. Colour is kept
+   for certainty and state. Every rule is scoped to html[data-design=a]; tokens only, so all
+   8 themes follow. No entrance motion; 120ms colour transitions only.
+   ========================================================================== */
+
+/* ---- Tokens ---- */
+html[data-design=a] {
+  --topbar-h: 48px;
+  --sidebar-w: 200px;
+  --pad-tile: 12px 16px;
+  --pad-card: 16px;
+  --gap-lg: 12px;
+  --radius-surface: 10px;
+  --radius-control: 6px;
+  --radius-lg: 8px;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-base: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-2xl: 24px;
+  --fs-3xl: 28px;
+  --hair-color: color-mix(in srgb, var(--text) 10%, var(--surface));
+  --hair: 1px solid var(--hair-color);
+  --elev-1: none;
+  --elev-2: var(--ring-hairline);
+}
+
+/* ---- Shell: sidebar, one-row topbar, content ---- */
+html[data-design=a] .sidebar { width: var(--sidebar-w); padding: 0 10px 16px; border-inline-end: var(--hair); }
+html[data-design=a] .sidebar-logo { height: var(--topbar-h); padding: 0 6px; margin: 0 0 8px; font-size: 15px; border-bottom: 0; }
+html[data-design=a] .brand-mark { width: 28px; height: 28px; border-radius: 8px; }
+html[data-design=a] .brand-mark .ui-icon { width: 18px; height: 18px; }
+html[data-design=a] .sidebar-nav { gap: 2px; }
+html[data-design=a] .sidebar-item { min-height: 36px; padding: 6px 10px; font-size: 14px; gap: 10px; border-radius: var(--radius-control); transition: background-color 120ms, color 120ms; }
+html[data-design=a] .sidebar-item .ui-icon { width: 18px; height: 18px; }
+html[data-design=a] .sidebar-item-active { background: var(--surface-selected); color: var(--text); box-shadow: inset -2px 0 var(--primary); }
+html[data-design=a] .sidebar-item-active .ui-icon { color: var(--primary); }
+
+html[data-design=a] .layout-topbar { display: flex; align-items: center; gap: 8px 16px; min-height: var(--topbar-h); padding-inline: 24px; border-bottom: var(--hair); background: var(--bg); }
+html[data-design=a] .layout-topbar .header { flex: 1 1 auto; min-width: 0; padding: 0; border: 0; background: transparent; gap: 12px; }
+html[data-design=a] .header > div:first-child { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: baseline; gap: 4px 12px; min-width: 0; }
+html[data-design=a] .header-title { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.2; }
+html[data-design=a] .breadcrumbs { font-size: 12px; margin: 0; }
+html[data-design=a] .header-actions { gap: 2px; }
+html[data-design=a] .header-actions .btn,
+html[data-design=a] .header-icon-btn,
+html[data-design=a] .header-logout { min-height: 32px; min-width: 32px; padding: 4px 8px; border-radius: var(--radius-control); font-size: 13px; }
+html[data-design=a] .header-actions .ui-icon { width: 18px; height: 18px; }
+@media (min-width: 1280px) {
+  html:is([data-design=a],[data-design=p]) .header-logout-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+html[data-design=a] .layout-topbar .filter-strip { flex: 0 0 auto; padding: 0; border: 0; background: transparent; gap: 8px; }
+html[data-design=a] .month-selector { padding: 0 4px; border-radius: var(--radius-control); }
+html[data-design=a] .month-select { min-height: 32px; font-size: 13px; }
+
+html[data-design=a] .layout-content { padding: 16px 24px 40px; gap: 16px; }
+html[data-design=a] .page-shell, html[data-design=a] .journey-page { gap: 16px; }
+html[data-design=a] .page-shell > section { animation: none; }
+
+/* ---- Surfaces: hairline ring, no shadow, 10px radius ---- */
+html[data-design=a] .card { padding: var(--pad-card); border-radius: var(--radius-surface); box-shadow: var(--ring-hairline); }
+html[data-design=a] .card .card { padding: 0; background: transparent; box-shadow: none; }
+html[data-design=a] .btn { min-height: 36px; padding: 6px 14px; font-size: 13px; }
+html[data-design=a] .btn-sm { min-height: 32px; padding: 4px 10px; }
+
+/* Chips: 20px, tinted background only (the glyph still says the level). */
+html[data-design=a] .certainty-chip { min-height: 20px; padding: 0 6px; border-radius: 4px; border-color: transparent; font-size: 11px; line-height: 20px; }
+html[data-design=a] .cc-pending-chip { padding: 0 8px; line-height: 20px; border-radius: 4px; border: 0; background: var(--certainty-estimated-bg); color: var(--text); font-size: 12px; }
+
+/* Countdown pill; ≤3 days takes the warning ink. */
+html:is([data-design=a],[data-design=p]) .ubs-countdown,
+html:is([data-design=a],[data-design=p]) .cc-nd-countdown,
+html:is([data-design=a],[data-design=p]) .wallet-hero .countdown { display: inline-block; padding: 0 8px; border-radius: 999px; background: var(--surface-inset); color: var(--text); font-size: 12px; font-weight: 600; line-height: 20px; }
+html:is([data-design=a],[data-design=p]) :is([data-days="0"], [data-days="1"], [data-days="2"], [data-days="3"]) :is(.ubs-countdown, .cc-nd-countdown, .countdown) { background: var(--certainty-estimated-bg); color: var(--certainty-estimated-ink); }
+
+/* ==========================================================================
+   Dashboard
+   ========================================================================== */
+html[data-design=a] .command-center { gap: 16px; }
+
+/* Hero strip: month + server's today and the actions on one line, freshness chips under it. */
+html[data-design=a] .cc-hero { --hero-ink: var(--text); --hero-ink-muted: var(--text-muted); gap: 8px; padding: 10px 16px; border-radius: var(--radius-lg); background: var(--surface-inset); box-shadow: none; color: var(--text); }
+html[data-design=a] .cc-hero-head { align-items: center; gap: 8px 16px; }
+html[data-design=a] .cc-hero-head > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; }
+html[data-design=a] .cc-hero .tile-kicker { order: 0; }
+html[data-design=a] .cc-hero-month { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.3; }
+html[data-design=a] .cc-hero-today { margin: 0; font-size: 12px; }
+html[data-design=a] .cc-hero-actions { gap: 6px; }
+html[data-design=a] .cc-hero-actions .btn { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+html[data-design=a] .cc-freshness { flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; font-size: 12px; padding-block: 1px; }
+html[data-design=a] .cc-freshness::-webkit-scrollbar { display: none; }
+html[data-design=a] .cc-freshness > li { flex: 0 0 auto; overflow-wrap: normal; white-space: nowrap; padding: 0 8px; line-height: 22px; border-radius: 4px; background: var(--surface); color: var(--text-muted); }
+html[data-design=a] .cc-freshness > li:has(.cc-pending-chip) { padding: 0; background: transparent; }
+html[data-design=a] .cc-freshness .freshness-stamp { font-size: 12px; }
+
+/* Band titles: small, quiet; the band is one surface split by hairlines. */
+html[data-design=a] .home-section { gap: 8px; }
+html[data-design=a] .home-section-title { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .02em; color: var(--text-muted); }
+html[data-design=a] .cc-band:is(.home-month, .home-coming, .home-today, .home-sources) > .bento { gap: 1px; overflow: hidden; border-radius: var(--radius-surface); background: var(--hair-color); box-shadow: var(--ring-hairline); }
+html[data-design=a] .cc-band:is(.home-month, .home-coming, .home-today, .home-sources) > .bento > * { border-radius: 0; box-shadow: none; background: var(--surface); }
+html:is([data-design=a],[data-design=p]) .cc-band .cc-span-full { padding: 8px 16px; }
+html:is([data-design=a],[data-design=p]) .cc-band .cc-span-full > * { margin: 0; border: 0; padding: 0; background: transparent; font-size: 12px; color: var(--text-muted); }
+
+/* Spans per band (12 columns): month 6/3/3, coming 5/7, today 4/5/3. */
+html[data-design=a] .home-month .bento > .cc-accounting { grid-column: span 6; }
+html[data-design=a] .home-month .bento > .cc-bank,
+html[data-design=a] .home-month .bento > .cc-tile:not(.cc-accounting):not(.cc-bank) { grid-column: span 3; }
+html[data-design=a] .home-coming .bento > .cc-next-debit { grid-column: span 5; }
+html[data-design=a] .home-coming .bento > .cc-future { grid-column: span 7; }
+html[data-design=a] .home-today .bento > .home-status { grid-column: span 4; }
+html[data-design=a] .home-today .bento > .cc-tile:nth-child(2) { grid-column: span 5; }
+html[data-design=a] .home-today .bento > .cc-tile:nth-child(3) { grid-column: span 3; }
+html[data-design=a] .home-today .bento:not(:has(> :nth-child(3))) > .cc-tile:nth-child(2) { grid-column: span 8; }
+
+/* Tile internals */
+html:is([data-design=a],[data-design=p]) .cc-tile { gap: 8px; padding: var(--pad-tile); }
+html:is([data-design=a],[data-design=p]) .cc-tile .tile-head { gap: 2px 12px; }
+html:is([data-design=a],[data-design=p]) .cc-tile-title { margin: 1px 0 0; font-size: 15px; font-weight: 650; }
+html:is([data-design=a],[data-design=p]) .cc-tile .tile-head a { font-size: 12px; font-weight: 600; }
+html:is([data-design=a],[data-design=p]) .cc-tile p { margin-block: 2px; }
+html:is([data-design=a],[data-design=p]) .cc-tile p.text-muted,
+html:is([data-design=a],[data-design=p]) .cc-tile p[role="note"],
+html:is([data-design=a],[data-design=p]) .cc-tile p[role="status"] { font-size: 12px; line-height: 1.5; }
+html:is([data-design=a],[data-design=p]) .cc-tile > p.text-muted:last-child::before,
+html:is([data-design=a],[data-design=p]) .cc-bank p.text-muted:last-child::before { content: "ⓘ " / ""; }
+html:is([data-design=a],[data-design=p]) .cc-tile .metric-explanation > summary { padding: 6px 0; font-size: 12px; }
+
+/* Accounting: four KPIs in one row, no inner boxes. */
+html:is([data-design=a],[data-design=p]) .cc-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; }
+html:is([data-design=a],[data-design=p]) .cc-kpis .kpi-tile { padding: 4px 12px; border-radius: 0; background: transparent; box-shadow: none; border-inline-start: var(--hair); }
+html:is([data-design=a],[data-design=p]) .cc-kpis .kpi-tile:first-child { border-inline-start: 0; padding-inline-start: 0; }
+html:is([data-design=a],[data-design=p]) .cc-kpis .kpi-tile-clickable:hover { background: var(--surface-hover); }
+html:is([data-design=a],[data-design=p]) .cc-kpis .kpi-tile-label { margin-bottom: 4px; font-size: 12px; font-weight: 600; }
+html:is([data-design=a],[data-design=p]) .cc-kpis .kpi-tile-value { font-size: 24px; font-weight: 650; letter-spacing: -0.4px; }
+html:is([data-design=a],[data-design=p]) .cc-kpis .kpi-tile-value .money-lg { font-size: inherit; }
+html:is([data-design=a],[data-design=p]) .cc-kpis .kpi-tile-value:not(:has(.money)) { font-size: 15px; font-weight: 600; letter-spacing: 0; line-height: 1.4; padding-top: 6px; }
+html:is([data-design=a],[data-design=p]) .cc-kpis .kpi-tile-sub { margin-top: 2px; font-size: 11px; line-height: 1.45; }
+html:is([data-design=a],[data-design=p]) .home-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 0; }
+html:is([data-design=a],[data-design=p]) .home-facts dt { font-size: 12px; }
+html:is([data-design=a],[data-design=p]) .home-facts dd { font-size: 16px; font-weight: 650; }
+html:is([data-design=a],[data-design=p]) .cc-tile .stat-big { font-size: 28px; }
+html:is([data-design=a],[data-design=p]) .home-workspace .financial-status { font-size: 24px; margin-block: 4px; }
+
+/* Future list: dense 40px rows. */
+html:is([data-design=a],[data-design=p]) .cc-future .timeline-item { padding: 6px 0; gap: 2px 12px; border-bottom: var(--hair); font-size: 13px; }
+html:is([data-design=a],[data-design=p]) .cc-future .timeline-amount { font-size: 14px; }
+html:is([data-design=a],[data-design=p]) .cc-future .timeline-when .countdown { font-weight: 600; }
+
+/* Next card debit: the next one large, then a hairline table of the others. */
+html[data-design=a] .cc-nd-layout { display: grid; gap: 10px; }
+html[data-design=a] .cc-nd-main { display: grid; gap: 4px; }
+html[data-design=a] .cc-nd-main .stat-big { margin: 0; font-size: 30px; }
+html[data-design=a] .cc-nd-when { margin: 0; font-size: 13px; }
+html[data-design=a] .cc-debt > summary { font-size: 12px; }
+
+/* UpcomingBillingSummary — "row" (table) */
+html[data-design=a] .ubs { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+html[data-design=a] .ubs-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding-block: 6px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+html[data-design=a] .ubs-list { margin: 0; padding: 0; list-style: none; }
+html[data-design=a] .ubs-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "card amount" "when meta"; align-items: center; gap: 2px 12px; padding: 7px 0; border-top: var(--hair); }
+html[data-design=a] .ubs-card { grid-area: card; min-width: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+html[data-design=a] .ubs-amount { grid-area: amount; justify-self: end; font-size: 15px; font-weight: 650; }
+html[data-design=a] .ubs-when { grid-area: when; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; font-variant-numeric: var(--num-variant); }
+html[data-design=a] .ubs-meta { grid-area: meta; justify-self: end; display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-size: 12px; color: var(--text-muted); }
+
+/* Action center: flatter queue */
+html[data-design=a] .cc-queue > li { padding: 6px 10px; border-radius: var(--radius-control); font-size: 13px; }
+
+/* ==========================================================================
+   Wallet (/accounts?tab=credit)
+   ========================================================================== */
+html[data-design=a] .hub-tabs { gap: 4px; margin-bottom: 16px; padding: 0; border-bottom: var(--hair); }
+html[data-design=a] .hub-tab { min-height: 40px; padding: 8px 12px; font-size: 14px; background: transparent; border-radius: 0; border-bottom: 2px solid transparent; color: var(--text-muted); }
+html[data-design=a] .hub-tab .ui-icon { width: 16px; height: 16px; }
+html[data-design=a] .hub-tab-active { background: transparent; color: var(--text); border-bottom: 2px solid var(--primary); }
+html:is([data-design=a],[data-design=p]) .hub-overview { margin-bottom: 16px; }
+html:is([data-design=a],[data-design=p]) .overview-strip { gap: 0; overflow: hidden; border-radius: var(--radius-surface); background: var(--surface); box-shadow: var(--ring-hairline); }
+html:is([data-design=a],[data-design=p]) .overview-chip { min-height: 56px; padding: 8px 16px; border-radius: 0; background: transparent; box-shadow: none; border-inline-start: var(--hair); }
+html:is([data-design=a],[data-design=p]) .overview-chip:first-child { border-inline-start: 0; }
+html:is([data-design=a],[data-design=p]) .overview-chip-label { font-size: 12px; }
+html:is([data-design=a],[data-design=p]) .overview-chip-value { font-size: 20px; }
+html:is([data-design=a],[data-design=p]) .hub-overview .metric-explanation > summary { padding: 6px 0; font-size: 12px; }
+
+html:is([data-design=a],[data-design=p]) .future-page .future-heading { align-items: center; gap: 8px 16px; margin-bottom: 4px; }
+html:is([data-design=a],[data-design=p]) .future-page .future-heading h2 { margin: 0; font-size: 20px; }
+html:is([data-design=a],[data-design=p]) .future-page .future-heading p { margin: 2px 0 0; font-size: 13px; }
+html:is([data-design=a],[data-design=p]) .future-page .future-heading .btn { min-height: 32px; padding: 4px 12px; }
+
+/* Carousel: compact cards; overview buttons as flat tiles. */
+html[data-design=a] .wallet-carousel { grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 12px; }
+html[data-design=a] .wallet-art { aspect-ratio: auto; min-height: 136px; max-inline-size: none; padding: 12px 14px; gap: 4px; border-radius: 10px; border: 0; }
+html[data-design=a] .wallet-art-top { font-size: 11px; }
+html[data-design=a] .wallet-art-chip { width: 26px; height: 18px; }
+html[data-design=a] .wallet-art-name { font-size: 15px; }
+html[data-design=a] .wallet-art-number { font-size: 13px; letter-spacing: 1.5px; }
+html[data-design=a] .wallet-art-next, html[data-design=a] .wallet-art-month { font-size: 12px; }
+html[data-design=a] .wallet-art[aria-pressed="true"] { outline: 2px solid var(--primary); outline-offset: 2px; }
+html[data-design=a] .wallet-overview { min-height: 136px; padding: 12px 16px; gap: 4px; border-radius: 10px; border: 0; background: var(--surface); box-shadow: var(--ring-hairline); }
+html[data-design=a] .wallet-overview strong { font-size: 20px; }
+html[data-design=a] .wallet-overview small { font-size: 12px; }
+html[data-design=a] .wallet-overview[aria-pressed="true"] { border: 0; outline: 0; box-shadow: inset 0 0 0 2px var(--primary); }
+html[data-design=a] .wallet-overview:focus-visible { outline: 3px solid var(--focus, var(--primary)); outline-offset: 2px; }
+html[data-design=a] .wallet-warnings { gap: 2px; }
+html[data-design=a] .wallet-warnings li { padding: 0; border: 0; background: transparent; font-size: 12px; line-height: 1.45; color: var(--certainty-estimated-ink); }
+html[data-design=a] .wallet-stamps { margin-block: 4px; font-size: 12px; }
+
+/* "החיוב הבא בכל כרטיס" as a billing table under the carousel. */
+html:is([data-design=a],[data-design=p]) .wallet-bento { display: block; margin-block: 12px; padding: 0 16px; border-radius: var(--radius-surface); background: var(--surface); box-shadow: var(--ring-hairline); }
+html[data-design=a] .wallet-bento > .ubs .ubs-head { padding-block: 10px 8px; }
+html:is([data-design=a],[data-design=p]) .wallet-bento .wallet-hero-compact { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, .9fr) minmax(0, 1.3fr) minmax(0, 1.4fr); align-items: center; gap: 4px 16px; min-height: 48px; margin: 0; padding: 8px 0; border: 0; border-top: var(--hair); border-radius: 0; background: transparent; }
+html:is([data-design=a],[data-design=p]) .wallet-bento .wallet-hero-compact:has(> .wallet-hero-meta:nth-child(2)) { grid-template-columns: minmax(0, 1.3fr) minmax(0, 3.6fr); }
+html:is([data-design=a],[data-design=p]) .wallet-bento .wallet-hero-head { display: block; }
+html:is([data-design=a],[data-design=p]) .wallet-bento .wallet-hero-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+html:is([data-design=a],[data-design=p]) .wallet-bento .wallet-hero-card { font-size: 14px; font-weight: 650; }
+html:is([data-design=a],[data-design=p]) .wallet-bento .wallet-hero-compact > .money,
+html:is([data-design=a],[data-design=p]) .wallet-bento .wallet-hero-compact > .money-unknown { font-size: 18px; font-weight: 650; }
+html:is([data-design=a],[data-design=p]) .wallet-bento .wallet-hero-when { gap: 4px 8px; font-size: 12px; }
+html:is([data-design=a],[data-design=p]) .wallet-bento .wallet-hero-meta { gap: 4px 8px; font-size: 12px; color: var(--text-muted); }
+html:is([data-design=a],[data-design=p]) .wallet-hero { padding: 16px; border-radius: var(--radius-surface); border: 0; box-shadow: var(--ring-hairline); background: var(--surface); }
+html[data-design=a] .kpi-row .summary-card { padding: 12px 16px; box-shadow: var(--ring-hairline); }
+html[data-design=a] .kpi-row .summary-card-value { font-size: 24px; }
+
+/* ==========================================================================
+   Calendar (/commitments?tab=calendar)
+   ========================================================================== */
+/* Summary: one ribbon — the three month KPIs and the certainty split, cells divided by hairlines. */
+html[data-design=a] .cal-summary { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.6fr); gap: 0; overflow: hidden; border-radius: var(--radius-surface); background: var(--surface); box-shadow: var(--ring-hairline); }
+html[data-design=a] .cal-summary > .kpi-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0; margin: 0; }
+html[data-design=a] .cal-summary .summary-card,
+html[data-design=a] .cal-summary .cal-split-tile { min-height: 64px; padding: 10px 14px; gap: 2px; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: 0; border-inline-start: var(--hair); }
+html[data-design=a] .cal-summary > .kpi-row > :first-child { border-inline-start: 0; }
+html[data-design=a] .cal-summary .summary-card-label { gap: 6px; margin: 0 0 2px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+html[data-design=a] .cal-summary .summary-card-label .ui-icon { width: 14px; height: 14px; }
+html[data-design=a] .cal-summary .summary-card-value { font-size: 20px; font-weight: 650; letter-spacing: -0.3px; line-height: 1.3; color: var(--money-neutral); }
+html[data-design=a] .cal-summary .summary-card-value:has(.ks-main) { direction: rtl; }
+html[data-design=a] .ks-more { display: block; font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--text-muted); }
+html[data-design=a] .cal-summary .summary-card-sub,
+html[data-design=a] .cal-summary .summary-card-footnote { margin: 0; font-size: 11px; }
+html[data-design=a] .cal-summary .summary-card-clickable:hover { background: var(--surface-hover); }
+html[data-design=a] .cal-split { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; }
+html[data-design=a] .cal-split > *, html[data-design=a] .cal-summary > .kpi-row > * { grid-column: auto; }
+html[data-design=a] .cal-summary .summary-card { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; }
+html[data-design=a] .cal-split-title { font-size: 12px; font-weight: 600; }
+html[data-design=a] .cal-split-value .money-lg, html[data-design=a] .cal-split-count { font-size: 20px; }
+html[data-design=a] .cal-split-hint { font-size: 11px; }
+
+/* Body: agenda/grid on the right, "הקרוב" as a sticky rail on the left. */
+html:is([data-design=a],[data-design=p]) .cal-layout { grid-template-columns: minmax(0, 8fr) minmax(320px, 4fr); gap: 12px; }
+html:is([data-design=a],[data-design=p]) .cal-pane-horizon { position: sticky; top: calc(var(--topbar-h) + 12px); }
+html:is([data-design=a],[data-design=p]) .cal-pane { padding: 14px 16px; }
+html:is([data-design=a],[data-design=p]) .cal-section-title { font-size: 15px; font-weight: 650; }
+html:is([data-design=a],[data-design=p]) .cal-grid { gap: 4px; }
+html:is([data-design=a],[data-design=p]) .cal-cell { min-block-size: 64px; padding: 4px 6px; border-radius: 6px; }
+html:is([data-design=a],[data-design=p]) .cal-cell-day { inline-size: 22px; block-size: 22px; font-size: 12px; }
+html:is([data-design=a],[data-design=p]) .cal-cell-today { box-shadow: none; border-color: var(--primary); }
+
+/* Agenda: 40px rows with a certainty rail. */
+html:is([data-design=a],[data-design=p]) .cal-agenda { gap: 0; }
+html:is([data-design=a],[data-design=p]) .cal-agenda-day { grid-template-columns: 64px minmax(0, 1fr); gap: 8px; padding-block: 8px; border-bottom: var(--hair); }
+html:is([data-design=a],[data-design=p]) .cal-agenda-date { position: sticky; top: calc(var(--topbar-h) + 8px); padding: 4px 6px; gap: 0; }
+html:is([data-design=a],[data-design=p]) .cal-agenda-daynum { font-size: 18px; font-weight: 700; }
+html:is([data-design=a],[data-design=p]) .cal-agenda-events { gap: 4px; }
+html:is([data-design=a],[data-design=p]) .cal-agenda .calendar-event { min-height: 40px; padding: 4px 10px; gap: 10px; border-radius: 6px; background: transparent; border-inline-start: 3px solid var(--certainty-missing-border); transition: background-color 120ms; }
+html:is([data-design=a],[data-design=p]) .cal-agenda .calendar-event:hover { background: var(--surface-hover); }
+html:is([data-design=a],[data-design=p]) .cal-agenda .calendar-event:has(.certainty-chip-verified) { border-inline-start-color: var(--certainty-verified); }
+html:is([data-design=a],[data-design=p]) .cal-agenda .calendar-event:has(.certainty-chip-reported) { border-inline-start-color: var(--certainty-reported); }
+html:is([data-design=a],[data-design=p]) .cal-agenda .calendar-event:has(.certainty-chip-estimated) { border-inline-start-color: var(--certainty-estimated); }
+html:is([data-design=a],[data-design=p]) .cal-agenda .calendar-event-title { font-size: 14px; font-weight: 500; }
+html:is([data-design=a],[data-design=p]) .cal-agenda .calendar-event-amount { font-size: 14px; font-weight: 600; }
+html:is([data-design=a],[data-design=p]) .cal-event-main { gap: 2px; }
+html:is([data-design=a],[data-design=p]) .cal-event-side { flex-direction: row; align-items: center; gap: 8px; }
+html:is([data-design=a],[data-design=p]) .cal-kind { inline-size: 26px; block-size: 26px; border-radius: 6px; }
+html:is([data-design=a],[data-design=p]) .cal-kind .ui-icon { width: 16px; height: 16px; }
+html:is([data-design=a],[data-design=p]) .cal-decision { font-size: 11px; padding: 0 6px; line-height: 20px; border-radius: 4px; }
+html:is([data-design=a],[data-design=p]) .cal-check-btn { min-block-size: 32px; font-size: 12px; }
+html:is([data-design=a],[data-design=p]) .cal-timeline { gap: 8px; }
+html:is([data-design=a],[data-design=p]) .cal-timeline-title { font-size: 14px; }
+
+/* ==========================================================================
+   Tablet / phone
+   ========================================================================== */
+@media (max-width: 1100px) {
+  html[data-design=a] .home-month .bento > .cc-accounting,
+  html[data-design=a] .home-coming .bento > .cc-next-debit,
+  html[data-design=a] .home-coming .bento > .cc-future { grid-column: span 6; }
+  html[data-design=a] .home-month .bento > .cc-bank,
+  html[data-design=a] .home-month .bento > .cc-tile:not(.cc-accounting):not(.cc-bank),
+  html[data-design=a] .home-today .bento > .cc-tile { grid-column: span 3; }
+  html[data-design=a] .home-today .bento > .home-status { grid-column: span 6; }
+  html[data-design=a] .cal-summary { grid-template-columns: minmax(0, 1fr); }
+  html[data-design=a] .cal-summary > .cal-split > :first-child { border-inline-start: 0; }
+  html[data-design=a] .cal-split { border-top: var(--hair); }
+  html:is([data-design=a],[data-design=p]) .cal-layout { grid-template-columns: minmax(0, 1fr); }
+  html:is([data-design=a],[data-design=p]) .cal-pane-horizon { position: static; }
+}
+@media (max-width: 860px) {
+  html[data-design=a] { --topbar-h: 44px; }
+  html[data-design=a] .layout-topbar { flex-wrap: wrap; padding: 4px 14px 6px; gap: 2px 8px; }
+  html[data-design=a] .layout-topbar .header { flex-basis: 100%; min-height: 40px; }
+  html[data-design=a] .layout-topbar .filter-strip { flex: 1 1 100%; }
+  html[data-design=a] .breadcrumbs { display: none; }
+  html[data-design=a] .layout-content { padding: 12px 14px calc(156px + env(safe-area-inset-bottom, 0px)); }
+  html[data-design=a] .bottom-nav { min-height: 56px; padding-block: 4px calc(4px + env(safe-area-inset-bottom, 0px)); border-top: var(--hair); }
+  html:is([data-design=a],[data-design=p]) .wallet-bento .wallet-hero-compact { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "head amount" "when when" "meta meta"; }
+  html:is([data-design=a],[data-design=p]) .wallet-bento .wallet-hero-compact > .wallet-hero-head { grid-area: head; }
+  html:is([data-design=a],[data-design=p]) .wallet-bento .wallet-hero-compact > .money,
+  html:is([data-design=a],[data-design=p]) .wallet-bento .wallet-hero-compact > .money-unknown { grid-area: amount; justify-self: end; }
+  html:is([data-design=a],[data-design=p]) .wallet-bento .wallet-hero-compact > .wallet-hero-when { grid-area: when; }
+  html:is([data-design=a],[data-design=p]) .wallet-bento .wallet-hero-compact > .wallet-hero-meta { grid-area: meta; }
+  html:is([data-design=a],[data-design=p]) .wallet-bento .wallet-hero-compact:has(> .wallet-hero-meta:nth-child(2)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "meta"; }
+}
+@media (max-width: 600px) {
+  html[data-design=a] .cc-hero { padding: 10px 12px; }
+  html[data-design=a] .cc-hero-actions { width: 100%; flex-wrap: nowrap; }
+  html[data-design=a] .cc-hero-actions .btn { flex: 0 1 auto; min-width: 0; padding-inline: 10px; }
+  html[data-design=a] .cc-hero-actions .btn-primary { flex: 1 1 auto; }
+  html:is([data-design=a],[data-design=p]) .cc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html:is([data-design=a],[data-design=p]) .cc-kpis .kpi-tile { padding: 8px 10px; border-inline-start: 0; }
+  html:is([data-design=a],[data-design=p]) .cc-kpis .kpi-tile:nth-child(even) { border-inline-start: var(--hair); }
+  html:is([data-design=a],[data-design=p]) .cc-kpis .kpi-tile:nth-child(n + 3) { border-top: var(--hair); }
+  html:is([data-design=a],[data-design=p]) .cc-kpis .kpi-tile:first-child { padding-inline-start: 10px; }
+  html:is([data-design=a],[data-design=p]) .cc-kpis .kpi-tile-value { font-size: 22px; }
+  html[data-design=a] .cal-summary > .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-design=a] .cal-summary > .kpi-row > :first-child { grid-column: 1 / -1; }
+  html[data-design=a] .cal-summary > .kpi-row > :nth-child(2) { border-inline-start: 0; border-top: var(--hair); }
+  html[data-design=a] .cal-summary > .kpi-row > :nth-child(3) { border-top: var(--hair); }
+  html[data-design=a] .cal-split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-design=a] .cal-split > :nth-child(odd) { border-inline-start: 0; }
+  html[data-design=a] .cal-split > :nth-child(n + 3) { border-top: var(--hair); }
+  html:is([data-design=a],[data-design=p]) .cal-agenda-day { grid-template-columns: minmax(0, 1fr); }
+  html:is([data-design=a],[data-design=p]) .cal-agenda-date { position: static; }
+  html:is([data-design=a],[data-design=p]) .cal-event-side { grid-column: 1 / -1; justify-content: space-between; }
+  html[data-design=a] .overview-strip { flex-direction: column; }
+  html[data-design=a] .overview-chip { border-inline-start: 0; border-top: var(--hair); min-height: 48px; }
+  html[data-design=a] .overview-chip:first-child { border-top: 0; }
+}
+
+/* ---- UAT design switcher (shared by every design; lives here because design-a.css always loads) ---- */
+.design-switcher { position: fixed; inset-block-end: 16px; inset-inline-start: 16px; z-index: var(--z-toast, 1000); font-size: 12px; color: var(--text); }
+.design-switcher-group { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface, var(--bg-card)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent), 0 6px 18px -8px rgb(0 0 0 / .35); }
+.design-switcher-label { padding-inline: 8px 4px; color: var(--text); font-weight: 600; }
+.design-switcher-option { min-width: 32px; min-height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.design-switcher-option[aria-checked="true"] { background: var(--primary); color: var(--primary-contrast, var(--bg-card)); }
+.design-switcher-option:focus-visible, .design-switcher-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.design-switcher-toggle { display: none; }
+@media (max-width: 860px) {
+  /* A small tab on the end edge, clear of the bottom nav, the FAB and the content column. */
+  .design-switcher { inset-block-end: calc(84px + env(safe-area-inset-bottom, 0px)); inset-inline-start: auto; inset-inline-end: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .design-switcher-toggle { display: block; min-height: 24px; padding: 2px 8px; border: 0; border-radius: 8px 0 0 8px; background: var(--surface, var(--bg-card)); color: var(--text); font: inherit; font-size: 11px; font-weight: 600; box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent); cursor: pointer; }
+  .design-switcher-group { display: none; margin-inline-end: 6px; }
+  .design-switcher.is-open .design-switcher-group { display: inline-flex; }
+}
+
+/* Phone: every tile takes the single column (beats the per-band spans above, which would add implicit columns). */
+@media (max-width: 600px) {
+  html[data-design=a] .command-center .cc-band > .bento > :is(*, .cc-tile.cc-tile.cc-tile.cc-tile.cc-tile) { grid-column: 1 / -1; }
+  html[data-design=a] .cc-hero-actions { flex-wrap: wrap; }
+  html[data-design=a] .cc-hero-actions .btn { flex: 0 0 auto; white-space: nowrap; font-size: 13px; padding-inline: 10px; }
+}
+
+/* ==========================================================================
+   Fix round (visual QA)
+   ========================================================================== */
+/* Unverified card identity: a short chip; the full notes are in its title and screen-reader text. */
+html[data-design=a] .card-id-mark { display: inline-flex; align-items: center; gap: 2px; padding: 0 6px; border-radius: 4px; background: var(--certainty-estimated-bg); color: var(--certainty-estimated-ink); font-size: 11px; font-weight: 600; line-height: 18px; white-space: nowrap; vertical-align: middle; }
+
+/* Next card debit: the dominant figure, on an accent surface. */
+html[data-design=a] .cc-nd-main { padding: 12px 14px; border-radius: var(--radius-lg); background: var(--surface-selected); }
+html[data-design=a] .cc-nd-main .stat-big { font-size: 40px; font-weight: 700; letter-spacing: -0.8px; line-height: 1.1; }
+html[data-design=a] .cc-nd-main .money-xl { font-size: inherit; letter-spacing: inherit; }
+html[data-design=a] .cc-nd-when { font-size: 14px; }
+/* Rows: no rule per row — one hairline between groups, rows set apart by space and hover. */
+html[data-design=a] .ubs-head { border-top: var(--hair); padding-top: 8px; }
+html[data-design=a] .ubs-row { border-top: 0; padding: 6px 6px; margin-inline: -6px; border-radius: 6px; }
+html[data-design=a] .ubs-row:hover { background: var(--surface-hover); }
+html:is([data-design=a],[data-design=p]) .cc-future .timeline-item { border-bottom: 0; padding: 5px 6px; margin-inline: -6px; border-radius: 6px; }
+html:is([data-design=a],[data-design=p]) .cc-future .timeline-item:hover { background: var(--surface-hover); }
+html:is([data-design=a],[data-design=p]) .cc-future .timeline { margin-bottom: 4px; }
+/* An unknown amount says so once: the redundant "? לא ידוע" chip beside "לא ידוע" folds away. */
+html:is([data-design=a],[data-design=p]) .timeline-amount:has(.money-unknown) .certainty-chip-unknown { display: none; }
+
+/* Calendar: an unknown amount is one quiet line; "בדיקה" is a text button (its aria-label is unchanged). */
+html:is([data-design=a],[data-design=p]) :is(.calendar-event, .cal-timeline-item):has(.cal-amount .uncert-badge-unknown) .certainty-chip-unknown { display: none; }
+html:is([data-design=a],[data-design=p]) .cal-amount .uncert-badge-unknown { padding: 0; border: 0; background: transparent; color: var(--text); font-size: 13px; font-weight: 600; }
+html:is([data-design=a],[data-design=p]) .cal-check-btn { min-block-size: 28px; min-inline-size: 0; padding: 2px 6px; border: 0; border-radius: 4px; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--text-muted) 50%, transparent); }
+html:is([data-design=a],[data-design=p]) .cal-check-btn:hover { color: var(--primary); background: var(--surface-hover); }
+
+@media (max-width: 860px) {
+  html[data-design=a] .layout-topbar { padding: 2px 14px 4px; gap: 0 8px; }
+  html[data-design=a] .layout-topbar .header { min-height: 40px; }
+  html[data-design=a] .header-actions .btn, html[data-design=a] .header-icon-btn, html[data-design=a] .header-logout { min-height: 36px; min-width: 36px; padding: 4px 6px; }
+  html[data-design=a] .filter-strip-label { font-size: 12px; }
+  html[data-design=a] .month-select { min-height: 30px; }
+  /* Wallet on a phone: the three balance chips in one scrolling row. */
+  html[data-design=a] .overview-strip { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  html[data-design=p] .overview-strip { flex-direction: row; flex-wrap: wrap; } /* wrap, not an unfocusable scroll strip */
+  html:is([data-design=a],[data-design=p]) .overview-chip { flex: 0 0 auto; min-width: 150px; border-top: 0; border-inline-start: var(--hair); }
+  html:is([data-design=a],[data-design=p]) .overview-chip:first-child { border-inline-start: 0; }
+  html:is([data-design=a],[data-design=p]) .future-page .future-heading p { display: none; }
+}
+@media (max-width: 600px) {
+  html[data-design=a] .cc-hero { gap: 6px; padding: 8px 12px; }
+  html[data-design=a] .cc-hero .tile-kicker { display: none; }
+  html[data-design=a] .cc-hero-month { font-size: 17px; }
+  html[data-design=a] .cc-freshness { flex-wrap: wrap; overflow: visible; gap: 4px; }
+  html[data-design=a] .cc-freshness > li { font-size: 11px; line-height: 20px; padding: 0 6px; }
+  html[data-design=a] .cc-freshness .freshness-stamp { font-size: 11px; }
+  html[data-design=a] .cc-freshness-note { display: none; }
+  html[data-design=a] .cc-nd-main .stat-big { font-size: 34px; }
+}
+
+/* Phone header: the upload link shows its icon only (its text stays as the accessible name), so title and actions share one row. */
+@media (max-width: 600px) {
+  html[data-design=a] .header-actions > a.btn { font-size: 0; gap: 0; min-width: 36px; padding-inline: 6px; }
+  html[data-design=a] .header-actions > a.btn .ui-icon { display: block; width: 20px; height: 20px; }
+  html[data-design=a] .layout-topbar .header { flex-wrap: nowrap; }
+  html[data-design=a] .header-actions { flex-wrap: nowrap; gap: 0; }
+  html[data-design=a] .header-title { font-size: 17px; white-space: nowrap; }
+}
+html:is([data-design=a],[data-design=p]) .wallet-bento .wallet-hero-compact { box-shadow: none; }

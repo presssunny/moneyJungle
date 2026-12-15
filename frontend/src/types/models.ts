@@ -1,3 +1,5 @@
+import type { MonthCoverage } from "./dashboard.types";
+
 /** Entity types mirroring the backend API responses. Amounts arrive as strings (Prisma Decimal). */
 
 export type Money = string | number;
@@ -16,6 +18,8 @@ export interface CategoryRule {
   id: number;
   userId: number | null;
   keyword: string;
+  /** contains = the keyword anywhere in the text; exact = the same merchant name (M7.5b). */
+  matchType?: "contains" | "exact";
   categoryId: number;
   category?: Category;
 }
@@ -53,6 +57,9 @@ export interface Income {
   incomeDate: string;
   isRecurring: boolean;
   source: "manual" | "bank_import";
+  /** Her own income category (M6); null = shown by its type. */
+  categoryId?: number | null;
+  category?: Category | null;
 }
 
 export interface BudgetItem {
@@ -65,9 +72,67 @@ export interface BudgetItem {
   spent: number;
   usedPercent: number;
   remaining: number;
+  /** Absent until the server runs the budget-plans migration. */
+  source?: BudgetSource;
+  planId?: number | null;
+}
+
+export interface FinancialMonthSummary {
+  monthKey: string;
+  income: number | null;
+  spending: number | null;
+  creditSpending: number | null;
+  balance: number | null;
+  coverage: MonthCoverage;
+  bankCoverage?: MonthCoverage;
+  overlapRisk: boolean;
+  comparison: {
+    monthKey: string;
+    income: number | null;
+    spending: number | null;
+    balance: number | null;
+    coverage: MonthCoverage;
+    overlapRisk: boolean;
+    incomeDelta: number | null;
+    spendingDelta: number | null;
+    balanceDelta: number | null;
+  };
+}
+
+export interface BudgetOverviewCategory {
+  categoryId: number | null;
+  name: string;
+  budgetId: number | null;
+  target: number | null;
+  spent: number | null;
+  remaining: number | null;
+  overrun: number | null;
+  usedPercent: number | null;
+  source: BudgetSource | null;
+  planId: number | null;
+  fixed: number | null;
+  variable: number | null;
+  unclassified: number | null;
+}
+
+export interface BudgetOverview {
+  target: number | null;
+  recordedSpending: number | null;
+  budgetedSpending: number | null;
+  usedPercent: number | null;
+  remaining: number | null;
+  overrun: number | null;
+  overrunCount: number;
+  zeroBudgetOverrun: number;
+  unbudgetedSpending: number | null;
+  uncategorizedSpending: number | null;
+  status: "no_budget" | "unknown" | "partial" | "within" | "overrun";
+  categories: BudgetOverviewCategory[];
 }
 
 export interface BudgetsResponse {
+  financial: FinancialMonthSummary;
+  budgetOverview: BudgetOverview;
   budgets: BudgetItem[];
   totals: { total: number; used: number; usedPercent: number; remaining: number };
 }
@@ -98,6 +163,8 @@ export interface LoanProgress {
 
 export interface Loan {
   id: number;
+  /** Set for a bank-schedule loan: its balance is the principal before this date's payment, not a verified current balance. */
+  scheduleBalanceAsOf?: string | null;
   loanName: string;
   loanType: string;
   lenderName: string | null;
@@ -228,7 +295,9 @@ export interface CreditImport {
   createdAt: string;
 }
 
-export type CreditTransactionType = "regular" | "standing_order" | "credit" | "refund" | "financing";
+export type CreditTransactionType = "regular" | "standing_order" | "credit" | "refund" | "financing" | "loan_proceeds" | "loan_repayment";
+/** Card rows the server never counts as spending (creditParser.service NON_SPENDING_TYPES). */
+export const isSpendingCreditType = (type: string) => !["financing", "loan_proceeds", "loan_repayment"].includes(type);
 
 export interface CreditTransaction {
   id: number;
@@ -433,6 +502,7 @@ export interface FamilyMember {
 }
 
 export interface MonthlyReport {
+  financial: FinancialMonthSummary;
   monthKey: string;
   previousMonthKey: string;
   current: { incomeTotal: number; expenseTotal: number; balance: number };
@@ -445,6 +515,9 @@ export interface MonthlyReport {
 
 export interface TrendRow {
   monthKey: string;
+  recordedIncome?: number | null;
+  recordedSpending?: number | null;
+  recordedBalance?: number | null;
   incomeTotal: number;
   expenseTotal: number;
   balance: number;
@@ -560,20 +633,21 @@ export interface WalletTransaction {
 }
 
 export interface WalletSummary {
-  total: number;
+  total: number | null;
   previousTotal: number | null;
   delta: number | null;
   nextCharge: { date: string; amount: number } | null;
   categories: Array<{ name: string; amount: number }>;
   transactions: WalletTransaction[];
-  financingTotal: number;
+  financingTotal: number | null;
 }
 
 export interface CreditCardInput {
   name: string;
   /** One of CARD_ISSUER_OPTIONS — the company a bank debit line names. */
   issuer: string;
-  lastFour: string;
+  /** null: she does not know the digits (C2). */
+  lastFour: string | null;
   billingDay: number | null;
 }
 
@@ -581,7 +655,10 @@ export interface WalletResponse {
   lastConfirmedImportAt: string | null;
   updatedAt: string;
   pendingCount: number;
-  cards: Array<CreditCardInput & WalletSummary & { id: number }>;
+  cards: Array<CreditCardInput & WalletSummary & { id: number } & WalletCardIdentity>;
+  /** UX3: the next debit per the one obligations projection (statement → fixed terms → card rows). Replaces nothing:
+   *  `nextCharge` (raw rows on the earliest charge date, refunds netted) stays as before for compatibility. */
+  nextDebits?: WalletNextDebit[];
   all: WalletSummary;
   unassigned: WalletSummary;
 }
@@ -711,9 +788,12 @@ export interface LedgerPage<T> {
   pageSize: number;
   filteredCount: number;
   filteredTotal: number;
+  /** The period the server actually read (P0): to is inclusive, null is an open end. */
+  range: LedgerRange;
   monthTotal: number;
   monthCount: number;
 }
+export interface LedgerRange { kind: "month" | "year" | "all" | "range"; from: string | null; to: string | null }
 
 export interface IncomeLedgerPage extends LedgerPage<Income> {
   byType: Array<{ type: string; label: string; amount: number }>;
@@ -840,6 +920,14 @@ export type SyncStageName = "checking" | "loan_detection" | "loans_department" |
   | "standing_orders_detection" | "standing_orders_verification" | "bank_documents";
 /** done=complete · partial=some · skipped=by design/nothing to do · blocked=policy · failed=tried and failed. */
 export type SyncStageState = "done" | "partial" | "skipped" | "blocked" | "failed";
+/** Server: MENU_REJECTS. */
+export type MenuReject = "OTHER" | "ACTION" | "ORIGIN" | "STATE" | "SHAPE" | "WORD" | "NOUN";
+/** A missing department's menu links, as counts (server: siteDiscovery.diagnoseDepartment). */
+export interface MenuDiagnosis {
+  links: number;
+  labelled: number;
+  rejects: Partial<Record<MenuReject, number>>;
+}
 export interface SyncStage {
   stage: SyncStageName;
   state: SyncStageState;
@@ -849,6 +937,8 @@ export interface SyncStage {
   count?: number;
   /** With ROWS_UNRECOGNIZED: rows of the bank's table that were not recognised (a count only). */
   rejected?: number;
+  /** With NOT_IN_MENU: what the bank's menu held instead. */
+  menu?: MenuDiagnosis;
   /** The server's one rule (syncStageStatus.ts); never derived here from state/code. */
   status: SyncStageStatus;
 }
@@ -888,3 +978,222 @@ export interface FinancialConnection {
   retryMessage: string | null;
   retryAvailableAt: string | null;
 }
+
+// ---------- Smart historical budget (GET /budgets/suggestions, /budgets/plan/*, /budgets/plans) ----------
+
+export type BudgetBasis = 3 | 6 | 12;
+export type BudgetSource = "manual" | "generated";
+export type SuggestionGroup = "spending" | "financing" | "loan_interest" | "unitemized_card" | "uncategorized" | "savings";
+export type MonthQualityState = "complete" | "provisional" | "unknown";
+export type MonthQualityReason =
+  | "no_statement"
+  | "account_partial"
+  | "account_untracked"
+  | "card_partial"
+  | "card_untracked"
+  | "pending_outgoing"
+  | "pending_income"
+  | "unitemized_card"
+  | "suspected_duplicate_card"
+  | "ssot_mismatch";
+
+export interface CountSum { count: number; sum: number }
+
+export interface SuggestionMonth {
+  month: string;
+  state: MonthQualityState;
+  reasons: MonthQualityReason[];
+  evidence: {
+    pendingOutgoing: CountSum;
+    pendingIncome: CountSum;
+    unitemizedCard: CountSum;
+    suspectedDuplicates?: CountSum;
+    ssotMismatch: boolean;
+  };
+}
+
+export interface BudgetRecommendation {
+  /** null = no usable month: unknown, never 0. */
+  amount: number | null;
+  average: number | null;
+  recentAverage: number | null;
+  trendPct: number | null;
+  trend: "up" | "down" | "stable" | "unknown";
+  monthsUsed: number;
+  provisional: boolean;
+}
+
+export interface SuggestionLine {
+  categoryId: number | null;
+  group: SuggestionGroup;
+  /** Signed month totals; null where the month is unknown. */
+  series: Array<{ month: string; amount: number | null; provisional: boolean }>;
+  recommendation: BudgetRecommendation;
+  recurringLatest: number | null;
+  budgetable: boolean;
+  existingBudget: { amount: number; source: BudgetSource } | null;
+}
+
+export type ChargeMatchKind = "exact" | "partial" | "ambiguous" | "unmatched";
+
+/** An un-itemized bank card charge that fits itemized card charges — a possible double count, shown, never deducted. */
+export interface DuplicateWarning {
+  month: string;
+  bankTransactionId: number;
+  amount: number;
+  match: Exclude<ChargeMatchKind, "unmatched">;
+  difference: number | null;
+  contested: boolean;
+  creditTransactionIds: number[];
+}
+
+export interface BudgetSuggestions {
+  basis: BudgetBasis;
+  targetMonth: string;
+  months: SuggestionMonth[];
+  lines: SuggestionLine[];
+  commitments: Array<{ kind: "loan" | "verified_recurring"; refId: number; categoryId: number | null; monthlyAmount: number; matchedRows: number }>;
+  unverifiedRecurring: Array<{ refId: number; monthlyAmount: number }>;
+  totals: {
+    spending: number | null;
+    financing: number | null;
+    loanCommitments: number;
+    expectedIncome: BudgetRecommendation;
+    pendingIncome: number;
+    savingsGoals: number | null;
+  };
+  provisional: boolean;
+  completeMonths: number;
+  warnings: DuplicateWarning[];
+  categories: Array<{ id: number; name: string; color: string | null; icon: string | null }>;
+}
+
+export interface ExcludedRow { kind: "expense" | "credit"; id: number }
+export type PlanItemMode = "recommended" | "amount" | "percent" | "locked";
+export interface PlanItem { categoryId: number; mode: PlanItemMode; amount?: number; percent?: number }
+
+export interface PlanRequest {
+  basis: BudgetBasis;
+  fromMonth: string;
+  horizon: number;
+  items: PlanItem[];
+  overwriteManual: number[];
+  excluded: ExcludedRow[];
+  acceptProvisional?: boolean;
+}
+
+export type PlanAction = "create" | "update" | "unchanged" | "keep_manual" | "overwrite_manual" | "locked";
+
+export interface PlanLine {
+  month: string;
+  categoryId: number;
+  action: PlanAction;
+  amount: number | null;
+  previous: { amount: number; source: BudgetSource } | null;
+}
+
+export interface PlanPreview {
+  months: string[];
+  lines: PlanLine[];
+  totals: Array<{ month: string; budgetAfter: number; written: number; keptManual: number; locked: number }>;
+  provisional: boolean;
+  requiresProvisionalConsent: boolean;
+  warnings: DuplicateWarning[];
+  previewToken: string;
+}
+
+export interface PlanApplyResult { planId: number; written: number; keptManual: number; months: string[] }
+
+export interface BudgetPlanSummary {
+  id: number;
+  createdAt: string;
+  basisMonths: number;
+  basisFrom: string;
+  basisTo: string;
+  targetFrom: string;
+  targetTo: string;
+  provisional: boolean;
+  total: number;
+  budgetsStillLinked: number;
+}
+
+export interface BudgetPlanDetail extends Omit<BudgetPlanSummary, "budgetsStillLinked"> {
+  /** The approved plan exactly as stored; read with narrowing, never trusted blindly. */
+  snapshot: unknown;
+}
+
+// ---------- Card-settlement matches (C4): a bank card debit paired, by her, with one card cycle ----------
+export interface SettlementCycle { cardId: number; cardName: string; cardLastFour: string | null; chargeDate: string; total: number; count: number; dayGap: number; companyNamed: boolean }
+export type SettlementUnavailableReason = "cycle_matched" | "cycle_settled_by_bank_row" | "rejected_by_her";
+export interface SettlementLine {
+  bankTransactionId: number; date: string; description: string | null; amount: number; expenseId: number;
+  /** What the bank line itself names — shown, never used to choose a card. */
+  bankCard: { company: string | null; digits: string | null };
+  candidates: Array<SettlementCycle & { contested: boolean }>;
+  unavailable: Array<SettlementCycle & { reason: SettlementUnavailableReason }>;
+  differing: Array<SettlementCycle & { difference: number }>;
+}
+export interface SettlementMonth { year: number; month: number; expenseTotal: number }
+export interface SettlementSuggestions { enabled: boolean; months: SettlementMonth[]; lines: SettlementLine[] }
+export interface SettlementInput { bankTransactionId: number; cardId: number; chargeDate: string; explanationIds: number[] }
+export interface SettlementPreview {
+  bankTransaction: { id: number; date: string; description: string | null; amount: number; card: { company: string | null; digits: string | null } };
+  expenseToExclude: { id: number; amount: number };
+  card: { id: number; name: string; issuer: string; lastFour: string | null };
+  cycle: { chargeDate: string; total: number; count: number; dayGap: number };
+  explanations: Array<{ id: number; businessName: string; amount: number }>;
+  difference: number; kind: "exact" | "explained"; token: string; expiresInSeconds: number; enabled: boolean;
+  impact: { year: number; month: number; expenseTotalNow: number; expenseTotalAfter: number };
+}
+export type SettlementStatus = "approved" | "rejected" | "revoked" | "stale";
+export interface SettlementHistoryEntry { action: string; at: string; by: number | "system"; reason?: string; problems?: string[] }
+export interface SettlementMatch {
+  id: number; status: SettlementStatus; version: number; kind: "exact" | "explained"; chargeDate: string; cycleTotal: number; bankAmount: number; difference: number;
+  decidedAt: string | null; history: SettlementHistoryEntry[] | null; explanations: Array<{ id: number; creditTransactionId: number | null; amount: number }>;
+  bankTransaction: { id: number; date: string; description: string | null; expenseId: number | null } | null;
+  card: { id: number; name: string; lastFour: string | null } | null;
+}
+export interface ExplanationOption { id: number; businessName: string; amount: number; date: string; installmentNumber: number | null; paymentCount: number }
+export type CardIdentityWarning =
+  | { type: "duplicate_identifier"; kind: string; value: string; cardIds: number[] }
+  | { type: "duplicate_last_four"; value: string; cardIds: number[] }
+  | { type: "last_four_differs"; kind: string; value: string; cardId: number; cardLastFour: string | null }
+  | { type: "identifier_without_card"; kind: string; value: string; identifierId: number }
+  | { type: "card_digits_unknown"; cardId: number };
+export interface CardIdentityOverview {
+  available: boolean;
+  cards: Array<{ id: number; name: string; issuer: string; lastFour: string | null; lastFourStatus: "unverified" | "confirmed" | "unknown" }>;
+  identifiers: Array<{ id: number; cardId: number | null; kind: string; value: string; source: string; status: string; evidence: unknown }>;
+  warnings: CardIdentityWarning[];
+}
+
+/** UX3: card identity as she recorded it — never inferred. */
+export interface WalletCardIdentity {
+  /** Stored values: confirmed (she confirmed the digits), unverified, unknown (no digits). */
+  lastFourStatus?: "confirmed" | "unverified" | "unknown";
+  /** Other cards of hers recorded with the same last four digits (ids). Empty when none. */
+  sharesLastFourWith?: number[];
+}
+
+/** UX3: one upcoming card debit from the obligations projection. amount null = unknown, never 0. */
+export interface WalletNextDebit {
+  cardId: number | null;
+  date: string;
+  amount: number | null;
+  certainty: "verified" | "user_reported" | "estimated" | "unknown";
+  source: "statement" | "fixed_terms" | "card_rows";
+}
+
+/** Read-only /bank/card-charge-report (existing endpoint): un-itemized bank card debits beside the card file's cycles.
+ *  Evidence for her review only — exact/partial compare amounts; nothing here is a verified settlement. */
+export type ChargeMatch = "exact" | "partial" | "ambiguous" | "unmatched";
+export interface ChargeCycle { cardId: number | null; fileCards: string[]; cardLastFour: string | null; chargeDate: string; billingFrom: string; billingTo: string; creditTransactionIds: number[]; total: number }
+export interface CardChargeRow {
+  bankTransactionId: number; date: string; month: string; amount: number;
+  bankCard: { lastFour: string | null; issuer: string | null };
+  coverage: { covered: boolean; reason: string };
+  match: ChargeMatch; cycle: ChargeCycle | null; difference: number | null;
+  alternatives: Array<ChargeCycle & { claimedBy: number | null; difference: number }>;
+  contested: boolean; nearest: (ChargeCycle & { claimedBy: number | null; difference: number }) | null; cardIdentityDiffers: boolean;
+}
+export interface CardChargeReport { rows: CardChargeRow[]; totals: Record<ChargeMatch, { count: number; sum: number }> }

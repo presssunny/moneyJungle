@@ -1,5 +1,5 @@
 import type { Loan, LoanSchedule } from "../types/models";
-import { formatCurrency } from "./format";
+import { formatCurrencyExact as formatCurrency } from "./format";
 
 /**
  * Exporting a loan's amortisation table. One shape, several formats: a new one is

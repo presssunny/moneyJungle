@@ -17,9 +17,13 @@ interface TableProps<T> {
   /** Rows per page. 0 or negative disables pagination. Default 15. */
   pageSize?: number;
   variant?: "default" | "ledger";
+  /** Names the table for screen readers, as a visually hidden <caption>. */
+  caption?: string;
+  /** Names the table via aria-label when no caption fits (ignored if `caption` is set). */
+  ariaLabel?: string;
 }
 
-export function Table<T>({ columns, rows, rowKey, emptyState, pageSize = 15, variant = "default" }: TableProps<T>) {
+export function Table<T>({ columns, rows, rowKey, emptyState, pageSize = 15, variant = "default", caption, ariaLabel }: TableProps<T>) {
   const paginate = pageSize > 0 && rows.length > pageSize;
   const totalPages = paginate ? Math.ceil(rows.length / pageSize) : 1;
   const [page, setPage] = useState(0);
@@ -33,11 +37,12 @@ export function Table<T>({ columns, rows, rowKey, emptyState, pageSize = 15, var
   return (
     <>
       <div className="table-wrap">
-        <table className={`table table-${variant}`} role="table">
+        <table className={`table table-${variant}`} role="table" aria-label={caption ? undefined : ariaLabel}>
+          {caption && <caption className="sr-only">{caption}</caption>}
           <thead role="rowgroup">
             <tr role="row">
               {columns.map((col) => (
-                <th role="columnheader" scope="col" key={col.key} style={{ textAlign: col.align ?? "right" }}>
+                <th role="columnheader" scope="col" key={col.key} style={{ textAlign: col.align ?? "start" }}>
                   {col.header}
                 </th>
               ))}
@@ -51,7 +56,7 @@ export function Table<T>({ columns, rows, rowKey, emptyState, pageSize = 15, var
                   // screens, where CSS turns each row into a card and shows the
                   // header beside its value (IA §8.2 — no horizontal scrolling
                   // on mobile). One attribute here fixes every table in the app.
-                  <td role="cell" key={col.key} data-column={col.key} data-priority={col.priority} data-label={col.header} style={{ textAlign: col.align ?? "right" }}>
+                  <td role="cell" key={col.key} data-column={col.key} data-priority={col.priority} data-label={col.header} style={{ textAlign: col.align ?? "start" }}>
                     {col.render(row)}
                   </td>
                 ))}

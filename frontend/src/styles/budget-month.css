@@ -1,0 +1,104 @@
+.budget-month {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.budget-month h2,
+.budget-month h3,
+.budget-month dl,
+.budget-month dd,
+.budget-month-category p {
+  margin: 0;
+}
+
+.budget-month-summary,
+.budget-month-outside,
+.budget-month-category-values,
+.budget-month-breakdown dl {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+}
+
+.budget-month-summary .card {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+}
+
+.budget-month dt {
+  color: var(--text-muted);
+  font-size: .875rem;
+}
+
+.budget-month-summary dd,
+.budget-month-category-values dd {
+  overflow-wrap: anywhere;
+  font-weight: 650;
+}
+
+.budget-month-summary dd:not(.budget-month-caption) {
+  font-size: 1.25rem;
+}
+
+.budget-month-summary .budget-month-caption {
+  color: var(--text-muted);
+  font-size: .875rem;
+  font-weight: 400;
+}
+
+.budget-month-categories {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.budget-month-category {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+}
+
+.budget-month-category-head,
+.budget-month-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.budget-month-category-head h3 {
+  overflow-wrap: anywhere;
+}
+
+.budget-month-category-values {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+}
+
+.budget-month-progress {
+  inline-size: 100%;
+  block-size: .65rem;
+  accent-color: var(--primary);
+}
+
+.budget-month-breakdown > summary,
+.budget-month-comparison > summary {
+  cursor: pointer;
+  padding-block: var(--space-2);
+}
+
+.budget-month-buttons > button {
+  min-block-size: 44px;
+}
+
+.budget-month-editor .field-input {
+  min-inline-size: 0;
+}

@@ -20,6 +20,8 @@ import { EarlyRepaymentDialog } from "../components/loans/EarlyRepaymentDialog";
 import { LoanCard, type LoanActions } from "../components/loans/LoanCard";
 import { LoanCelebration } from "../components/loans/LoanCelebration";
 import { LoanScheduleDrawer } from "../components/loans/LoanScheduleDrawer";
+import { LoanReconciliationPanel } from "../components/loans/LoanReconciliationPanel";
+import { SectionBoundary } from "../components/common/SectionBoundary";
 import { useAsync } from "../hooks/useAsync";
 import { apiErrorMessage, toastApiError } from "../services/api";
 import {
@@ -584,6 +586,8 @@ export default function LoansPage() {
           </div>
         </form>
       </Modal>
+
+      <SectionBoundary title="התאמת תשלומי הלוואות מול הבנק"><LoanReconciliationPanel /></SectionBoundary>
 
       {confirm.dialog}
     </PageShell>

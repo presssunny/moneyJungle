@@ -1,4 +1,4 @@
-import type { ConnectionSync, FinancialConnection, SyncOutcomeItem, SyncPhase, SyncStage, SyncStageName, SyncStageStatus } from "../../types/models";
+import type { ConnectionSync, FinancialConnection, MenuDiagnosis, MenuReject, SyncOutcomeItem, SyncPhase, SyncStage, SyncStageName, SyncStageStatus } from "../../types/models";
 
 export const isActive = (connection: FinancialConnection) => connection.syncs[0]?.status === "running";
 
@@ -121,18 +121,32 @@ const SKIP_REASON: Record<string, string> = {
   NO_SCHEDULE: "התקבלה תמונת מצב בלי לוח תשלומים", SCHEDULE_REJECTED: "הלוח לא עבר את בדיקת התקינות", IMPORT_FAILED: "השמירה נכשלה",
 };
 
+const MENU_REJECT_TEXT: Record<MenuReject, string> = {
+  OTHER: "כתובת שלא ניתן לפענח", ACTION: "השם מתאר פעולה ולא דף צפייה", ORIGIN: "כתובת באתר אחר",
+  STATE: "הכתובת כוללת מזהה סשן או מספרים", SHAPE: "מבנה כתובת לא מוכר", WORD: "מילה בכתובת שאינה ברשימה המאושרת",
+  NOUN: "הכתובת לא מציינת את המחלקה",
+};
+
+/** Why a department was missing from the menu, from the server's counts; empty for a sync from before the counts existed. */
+export function menuReason(menu: MenuDiagnosis | undefined): string {
+  if (!menu) return "";
+  if (!menu.labelled) return menu.links ? ` (נקראו ${menu.links} קישורים בתפריט, ואף אחד מהם לא נקרא בשם הזה)` : " (בדף שבו היינו לא נמצא אף קישור של התפריט)";
+  const reasons = (Object.entries(menu.rejects) as Array<[MenuReject, number]>).filter(([, n]) => n).map(([reason, n]) => `${MENU_REJECT_TEXT[reason] ?? reason} (${n})`);
+  return ` (נמצאו ${menu.labelled} קישורים בשם הזה${reasons.length ? `; לא עברנו אליהם: ${reasons.join(", ")}` : ""})`;
+}
+
 /** A department read that did not bring data: no table on the page, a stop on the way, or a failed read. */
-function failedRead(code: string | null, what: string): string {
+function failedRead(code: string | null, what: string, menu?: MenuDiagnosis): string {
   if (code === "UNAVAILABLE") return "הדף נפתח, אבל לא זיהינו בו טבלה מוכרת — לא נקרא דבר";
   if (code === "EXTRAS_INVALID") return `${what} התקבלו במבנה לא תקין ולא נשמרו`;
   const stop = STOP_TEXT[code ?? ""];
-  return stop ? `לא הגענו לדף: ${stop} — לא ניסינו שוב` : "קריאת הדף נכשלה — לא ניסינו שוב";
+  return stop ? `לא הגענו לדף: ${stop}${code === "NOT_IN_MENU" ? menuReason(menu) : ""} — לא ניסינו שוב` : "קריאת הדף נכשלה — לא ניסינו שוב";
 }
 
 /** "ו־3 שורות לא זוהו" / "ושורה אחת לא זוהתה", with what sits between the noun and the verb. */
 const unrecognized = (rejected: number, where = "") => (rejected === 1 ? `ושורה אחת${where} לא זוהתה` : `ו־${rejected} שורות${where} לא זוהו`);
 
-export function stageText({ stage, state, code, count = 0, rejected = 0 }: SyncStage): string {
+export function stageText({ stage, state, code, count = 0, rejected = 0, menu }: SyncStage): string {
   switch (stage) {
     case "checking": return "התנועות בעו״ש נקראו";
     case "loan_detection":
@@ -143,7 +157,7 @@ export function stageText({ stage, state, code, count = 0, rejected = 0 }: SyncS
       if (state === "done") return "האפליקציה של הבנק עברה לדף ההלוואות";
       // ERROR is ours: the worker brought no follow-up report, so nothing says the bank refused.
       if (state === "failed" && code === "ERROR") return "המעבר לדף ההלוואות לא הושלם בגלל תקלה אצלנו — לא ניסינו שוב";
-      if (state === "failed") return `לא הגענו לדף ההלוואות: ${STOP_TEXT[code ?? ""] ?? "הבנק לא הציג את הדף"} — לא ניסינו שוב`;
+      if (state === "failed") return `לא הגענו לדף ההלוואות: ${STOP_TEXT[code ?? ""] ?? "הבנק לא הציג את הדף"}${code === "NOT_IN_MENU" ? menuReason(menu) : ""} — לא ניסינו שוב`;
       if (code === "DISABLED") return "המעבר לדף ההלוואות כבוי בהגדרות, לכן לא בוצע";
       if (code === "NOT_OFFICIAL_WINDOW") return "המעבר לדף ההלוואות אפשרי רק בכניסה בחלון של הבנק";
       return "לא נדרש מעבר לדף ההלוואות";
@@ -169,7 +183,7 @@ export function stageText({ stage, state, code, count = 0, rejected = 0 }: SyncS
       if (state === "done") return `נקראו ${count} הוראות קבע והרשאות מאתר הבנק — מחכות לאישורך`;
       if (code === "ROWS_UNRECOGNIZED") return `נקראו ${count} הוראות קבע מאתר הבנק, ${unrecognized(rejected)} — ייתכן שחסרה הוראה`;
       if (state === "blocked") return "הוראות הקבע וההרשאות לחיוב לא נקראו מאתר הבנק — קריאת הדף כבויה בהגדרות";
-      if (state === "failed") return failedRead(code, "הוראות הקבע");
+      if (state === "failed") return failedRead(code, "הוראות הקבע", menu);
       if (code === "NOT_OFFICIAL_WINDOW") return "קריאת הוראות הקבע מאתר הבנק אפשרית רק בכניסה בחלון של הבנק";
       if (code === "NOT_RUN") return "הוראות הקבע לא נקראו מאתר הבנק בסנכרון הזה";
       return "לא נדרשה קריאה של הוראות הקבע מאתר הבנק";

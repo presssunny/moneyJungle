@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTransactionFilters } from "./useTransactionFilters";
 
-const FILTER_KEYS = { expenses: ["category", "uncat", "recurring", "from", "to"], incomes: ["type", "from", "to"] } as const;
+const FILTER_KEYS = { expenses: ["category", "uncat", "recurring", "period", "from", "to"], incomes: ["type", "category", "uncat", "period", "from", "to"] } as const;
 
 /**
  * The URL filters as server query params, with the free-text search debounced so

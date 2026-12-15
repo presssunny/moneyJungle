@@ -1,0 +1,180 @@
+/*
+ * Design tokens — the semantic + component layer on top of the per-theme
+ * primitives in themes.css (--bg, --bg-card, --border, --primary, --secondary,
+ * --success, --warning, --danger, --text, --text-muted, --glow).
+ *
+ * Rules:
+ *  - Only custom properties (and color-scheme) live here; no component rules.
+ *  - Every color is derived from a theme primitive, so all 8 themes follow.
+ *  - Existing tokens (--space-*, --radius-control, --radius-surface, --surface*,
+ *    --divider, --focus, --font-ui …, defined in design-system.css) are never
+ *    renamed or redefined here — the scale below only aliases them.
+ *  - Component-scoped properties stay scoped: --tone is set per modifier class
+ *    (.pace-banner-good/-warning/-bad) and read with its own fallback, so it is
+ *    deliberately NOT given a global value (that would change the fallback chain).
+ */
+
+:root {
+  /* ---- Type scale ---- */
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-base: 15px;
+  --fs-lg: 18px;
+  --fs-xl: 22px;
+  --fs-2xl: clamp(24px, 2.6vw, 30px);
+  --fs-3xl: clamp(26px, 2.8vw, 34px);
+  --lh-tight: 1.25;
+  --lh-snug: 1.4;
+  --lh-base: 1.55;
+  --lh-relaxed: 1.65;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-strong: 650;
+  --fw-bold: 700;
+  --tracking-tight: -0.6px;
+
+  /* ---- Numbers: same face as the UI, fixed-width digits so columns align ---- */
+  --font-num: var(--font-ui, Heebo, Arial, sans-serif);
+  --num-variant: tabular-nums lining-nums;
+  /* Was only ever read as var(--font-mono, monospace): same effective value. */
+  --font-mono: monospace;
+
+  /* ---- Spacing (aliases of the existing --space-1…8 scale, plus the missing steps) ---- */
+  --space-5: 20px; /* read by household-assistant.css; was undefined (padding resolved to 0) */
+  --space-10: 40px;
+  --space-12: 48px;
+  --gap-xs: var(--space-1);
+  --gap-sm: var(--space-2);
+  --gap-md: var(--space-3);
+  --gap-lg: var(--space-4);
+  --gap-xl: var(--space-6);
+  --pad-card: var(--space-6);
+  --pad-tile: 20px var(--space-6);
+
+  /* ---- Radius (aliases of --radius-control / --radius-surface) ---- */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: var(--radius-control);
+  --radius-lg: 12px;
+  --radius-xl: var(--radius-surface);
+  --radius-pill: 999px;
+
+  /* ---- Control geometry ---- */
+  --control-h-sm: 40px;
+  --control-h-md: 44px;
+  --control-h-lg: 48px;
+  --focus-width: 3px;
+  --focus-offset: 3px;
+
+  /* ---- Motion ---- */
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-slow: 260ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* ---- Stacking (matches the values already in use) ---- */
+  --z-raised: 1;
+  --z-sticky: 15;    /* .bulk-category-bar */
+  --z-topbar: 20;    /* .layout-topbar */
+  --z-dropdown: 30;  /* .action-menu-list */
+  --z-nav: 40;       /* .bottom-nav, .quick-add-fab */
+  --z-popover: 60;   /* .tip-bubble */
+  --z-modal: 100;    /* .modal-overlay, Drawer */
+  --z-toast: 1000;   /* .toast-stack, .skip-link */
+}
+
+/* Theme-derived tokens: declared on [data-theme] too, so a nested themed preview resolves its own colors. */
+:root,
+[data-theme] {
+  color-scheme: dark;
+
+  /* ---- Previously used-but-undefined tokens, set to their effective fallbacks ---- */
+  --shadow-sm: 0 2px 6px rgb(0 0 0 / 0.08);
+  --on-primary: #fff;
+  --warning-text: currentColor; /* fallback was `inherit`; currentColor computes the same for `color` */
+  --picture-muted: color-mix(in srgb, var(--text) 78%, var(--bg-card));
+
+  /* ---- Elevation, tinted by the theme's darkest surface ---- */
+  --shadow-ink: color-mix(in srgb, var(--bg-sidebar) 72%, transparent);
+  --shadow-ink-soft: color-mix(in srgb, var(--bg-sidebar) 40%, transparent);
+  --elev-0: none;
+  --ring-hairline: 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent);
+  --elev-1: 0 1px 2px var(--shadow-ink-soft), 0 1px 0 color-mix(in srgb, var(--text) 4%, transparent) inset;
+  --elev-2: 0 6px 18px -8px var(--shadow-ink), 0 2px 6px -2px var(--shadow-ink-soft);
+  --elev-3: 0 24px 60px -16px var(--shadow-ink), 0 8px 20px -10px var(--shadow-ink-soft);
+
+  /* ---- Interaction ---- */
+  --surface-pressed: color-mix(in srgb, var(--primary) 15%, var(--bg-card));
+  --focus-ring: 0 0 0 var(--focus-width) color-mix(in srgb, var(--focus, var(--primary)) 45%, transparent);
+
+  /* ---- Certainty (IA §1.2): text + icon always carry the meaning; color only tints ---- */
+  --certainty-verified: var(--success);
+  --certainty-verified-ink: color-mix(in srgb, var(--success) 82%, var(--text));
+  --certainty-verified-bg: color-mix(in srgb, var(--success) 12%, transparent);
+  --certainty-verified-border: color-mix(in srgb, var(--success) 40%, transparent);
+
+  --certainty-rule: var(--secondary);
+  --certainty-rule-ink: color-mix(in srgb, var(--secondary) 70%, var(--text));
+  --certainty-rule-bg: color-mix(in srgb, var(--secondary) 10%, transparent);
+  --certainty-rule-border: color-mix(in srgb, var(--secondary) 40%, transparent);
+
+  /* UX2: her own report ("user_reported") — between the primary and secondary hues, never the verified green. */
+  --certainty-reported: color-mix(in srgb, var(--primary) 55%, var(--secondary));
+  --certainty-reported-ink: color-mix(in srgb, var(--certainty-reported) 70%, var(--text));
+  --certainty-reported-bg: color-mix(in srgb, var(--certainty-reported) 11%, transparent);
+  --certainty-reported-border: color-mix(in srgb, var(--certainty-reported) 45%, transparent);
+
+  --certainty-estimated: var(--warning);
+  --certainty-estimated-ink: color-mix(in srgb, var(--warning) 80%, var(--text));
+  --certainty-estimated-bg: color-mix(in srgb, var(--warning) 12%, transparent);
+  --certainty-estimated-border: color-mix(in srgb, var(--warning) 55%, transparent);
+
+  --certainty-missing: var(--text-muted);
+  --certainty-missing-ink: var(--text);
+  --certainty-missing-bg: color-mix(in srgb, var(--text-muted) 14%, transparent);
+  --certainty-missing-border: color-mix(in srgb, var(--text-muted) 55%, transparent);
+
+  /* ---- Money ---- */
+  --money-positive: var(--success);
+  --money-negative: var(--danger);
+  --money-neutral: var(--text);
+
+  /* ---- UX2 bento: hero tile tint (kept dark-on-light / light-on-dark so --text stays readable) ---- */
+  --hero-from: color-mix(in srgb, var(--primary) 24%, var(--surface));
+  --hero-to: color-mix(in srgb, var(--secondary) 12%, var(--surface));
+  --hero-ink: var(--text);
+  --hero-ink-muted: color-mix(in srgb, var(--text) 82%, var(--hero-from));
+
+  /* ---- UX2 card art: always a deep card with light ink, in every theme ---- */
+  --card-art-base: var(--bg-sidebar);
+  --card-art-ink: var(--text);
+  --card-art-from: color-mix(in srgb, var(--primary) 44%, var(--card-art-base));
+  --card-art-to: color-mix(in srgb, var(--secondary) 34%, var(--card-art-base));
+  --card-art-chip: color-mix(in srgb, var(--warning) 72%, var(--card-art-ink));
+}
+
+/* The one light theme: light UA widgets (scrollbars, date pickers) and softer shadows. */
+[data-theme="light"] {
+  color-scheme: light;
+  --shadow-ink: color-mix(in srgb, var(--text) 16%, transparent);
+  --shadow-ink-soft: color-mix(in srgb, var(--text) 8%, transparent);
+  --elev-1: 0 1px 2px var(--shadow-ink-soft), 0 0 0 1px color-mix(in srgb, var(--text) 5%, transparent);
+  /* On white the 82% mix is still dark enough; keep the stronger hue for contrast. */
+  --certainty-verified-ink: var(--success);
+  --certainty-estimated-ink: var(--warning);
+  --certainty-reported-ink: var(--certainty-reported);
+  /* The light theme's sidebar is white: build the card on the dark ink instead, with white text. */
+  --card-art-base: var(--text);
+  --card-art-ink: var(--bg-card);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+  }
+}

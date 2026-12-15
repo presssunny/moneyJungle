@@ -1,0 +1,117 @@
+/* UX3 credit wallet. The card visual itself is the shared .card-art; this file lays the wallet out around it.
+   Theme colors come from tokens only. At 360px the carousel scrolls inside itself — the page never scrolls sideways. */
+
+.wallet-page { min-width: 0; }
+
+.wallet-carousel {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: var(--gap-lg, 16px);
+  align-items: start;
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .wallet-carousel {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 86%; /* a fixed track: minmax(0, …) collapsed every card when they outnumber the screen */
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    padding: 6px 2px 10px;
+    max-width: 100%;
+  }
+  .wallet-carousel > * { scroll-snap-align: center; }
+}
+
+.wallet-slot { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+.wallet-art {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 180px;
+  padding: 20px;
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+  border: 2px solid transparent;
+  min-width: 0;
+}
+.wallet-art[aria-pressed="true"] { outline: var(--focus-width, 3px) solid var(--success); outline-offset: var(--focus-offset, 3px); }
+.wallet-art:focus-visible { outline: var(--focus-width, 3px) solid var(--primary); outline-offset: var(--focus-offset, 3px); }
+.wallet-art-top { display: flex; justify-content: space-between; align-items: center; font-size: var(--fs-sm, 13px); opacity: 0.9; }
+.wallet-art-chip { width: 34px; height: 24px; border-radius: 5px; background: linear-gradient(135deg, color-mix(in srgb, var(--warning) 80%, #fff), color-mix(in srgb, var(--warning) 55%, #000)); }
+.wallet-art-name { font-size: var(--fs-lg, 18px); overflow-wrap: anywhere; }
+.wallet-art-number { font-family: var(--font-mono, monospace); letter-spacing: 2px; font-size: 1.05rem; }
+.wallet-art-next, .wallet-art-month { font-size: var(--fs-sm, 13px); line-height: var(--lh-snug, 1.4); overflow-wrap: anywhere; }
+
+.wallet-overview {
+  display: flex; flex-direction: column; gap: 8px; justify-content: center;
+  min-height: 120px; padding: 18px; border-radius: var(--radius-xl, 16px);
+  border: 1px solid var(--border); background: var(--bg-card); color: var(--text);
+  text-align: start; font: inherit; cursor: pointer; min-width: 0;
+}
+.wallet-overview strong { font-size: var(--fs-xl, 22px); }
+.wallet-overview small { color: var(--text-muted); }
+.wallet-overview[aria-pressed="true"] { border-color: var(--success); outline: 2px solid var(--success); outline-offset: 2px; }
+.wallet-overview:focus-visible { outline: var(--focus-width, 3px) solid var(--primary); outline-offset: var(--focus-offset, 3px); }
+
+.wallet-warnings { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.wallet-warnings li {
+  font-size: var(--fs-sm, 13px); line-height: var(--lh-snug, 1.4);
+  padding: 6px 10px; border-radius: var(--radius-sm, 8px);
+  background: color-mix(in srgb, var(--warning) 14%, var(--bg-card));
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
+  color: var(--text);
+}
+
+.wallet-stamps { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-block: 12px; }
+
+.wallet-bento { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: var(--gap-lg, 16px); margin-block: 12px; }
+
+.wallet-hero {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: var(--pad-card, 24px); border-radius: var(--radius-xl, 16px);
+  border: 1px solid var(--border);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--primary) 10%, var(--bg-card)), var(--bg-card) 70%);
+  color: var(--text); min-width: 0; margin-block: 12px;
+}
+.wallet-bento .wallet-hero { margin-block: 0; }
+.wallet-hero-compact { padding: 18px; gap: 8px; }
+.wallet-hero-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+.wallet-hero-label { font-size: var(--fs-sm, 13px); color: var(--text-muted); font-weight: var(--fw-semibold, 600); }
+.wallet-hero-card { overflow-wrap: anywhere; }
+.wallet-hero-when, .wallet-hero-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: var(--fs-md, 14px); }
+
+.wallet-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.wallet-cycle { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding-block: 10px; }
+.wallet-cycle::before { content: ""; position: absolute; inset-inline-start: 8px; top: 0; bottom: 0; width: 2px; background: var(--border); }
+.wallet-cycle:first-child::before { top: 18px; }
+.wallet-cycle:last-child::before { bottom: calc(100% - 18px); }
+.wallet-cycle-dot { position: relative; z-index: 1; width: 14px; height: 14px; margin-top: 4px; border-radius: 50%; background: var(--bg-card); border: 2px solid var(--text-muted); }
+.wallet-cycle-future .wallet-cycle-dot { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 25%, var(--bg-card)); }
+.wallet-cycle-body { display: grid; gap: 6px; min-width: 0; }
+.wallet-cycle-head, .wallet-cycle-amount { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.wallet-cycle-body p { margin: 0; }
+.wallet-cycle-rows summary { cursor: pointer; font-size: var(--fs-sm, 13px); }
+.wallet-cycle-rows ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.wallet-cycle-rows li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: var(--fs-sm, 13px); }
+.wallet-row-name { font-weight: var(--fw-medium, 500); overflow-wrap: anywhere; }
+
+.wallet-bank { font-size: var(--fs-sm, 13px); line-height: var(--lh-snug, 1.4); overflow-wrap: anywhere; }
+.wallet-bank::before { margin-inline-end: 4px; }
+.wallet-bank-match::before { content: "≡"; }
+.wallet-bank-gap::before { content: "≠"; }
+.wallet-bank-review::before { content: "?"; }
+.wallet-bank-unknown { color: var(--text-muted); }
+.wallet-bank-review { font-weight: var(--fw-semibold, 600); }
+.wallet-identity-warn { color: var(--text); }
+
+.wallet-terms-link {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}

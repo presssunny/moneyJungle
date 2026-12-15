@@ -1,9 +1,24 @@
+import type { BudgetOverview, FinancialMonthSummary } from "./models";
+
 export type MonthCoverage =
-  | { state: "unknown" }
+  | { state: "unknown"; from?: null; to?: null }
   | { state: "complete" | "to_date"; from: string; to: string }
   | { state: "partial"; from: string | null; to: string | null };
 
+/** GET /dashboard/data-months — records per month by source. Counts show presence, never continuous coverage. */
+export interface MonthAvailability {
+  monthKey: string;
+  incomeCount: number;
+  expenseCount: number;
+  bankCount: number;
+  credit: { spendingCount: number; spendingTotal: number; financingCount: number; pendingCount: number };
+}
+export interface SourceSpan { firstDate: string | null; lastDate: string | null; latestMonth: string | null; monthCount: number }
+export interface DataAvailability { months: MonthAvailability[]; combined: SourceSpan; credit: SourceSpan & { latestPendingMonth: string | null } }
+
 export interface DashboardSummary {
+  financial: FinancialMonthSummary;
+  budgetOverview: BudgetOverview;
   dataVersion: string;
   incomeTotal: number;
   expenseTotal: number;
@@ -49,6 +64,7 @@ export interface DashboardSummary {
     used: number;
     usedPercent: number;
     overrunCount: number;
+    zeroBudgetOverrun: number;
   };
   loans: {
     monthlyPayment: number;

@@ -1,10 +1,14 @@
+import type { ReactNode } from "react";
 import { Icon } from "../common/Icon";
 import { UncertaintyBadge } from "../common/UncertaintyBadge";
+import { CertaintyChip, type CertaintyLevel } from "../common/CertaintyChip";
 import { certaintyAriaLabel, certaintyValue, type Certainty } from "../../utils/certainty";
 
 interface SummaryCardProps {
   label: string;
   value: string;
+  /** UX2 proposals: richer markup for a measured value with the same text (e.g. KnownSumText). The aria-label still reads `value`. */
+  display?: ReactNode;
   tone?: "default" | "success" | "danger" | "warning" | "primary";
   sub?: string;
   size?: "default" | "hero";
@@ -21,6 +25,14 @@ interface SummaryCardProps {
   onClick?: () => void;
   /** Extra line under the value, e.g. "3 חודשים דורשים בדיקה". */
   footnote?: string;
+  /**
+   * UX2: an explicit CertaintyChip level, shown instead of the scenario/unknown badge.
+   * Mapping from `certainty` (Banker condition a; summaryCertaintyLevel in common/certainty.ts):
+   * "scenario" → "estimated", "unknown" → "unknown", "measured" → no chip. "measured" is NEVER
+   * turned into "verified" automatically — pass level="verified" only for a figure that comes
+   * straight from a bank or card statement.
+   */
+  level?: CertaintyLevel;
 }
 
 export function SummaryCard({
@@ -34,6 +46,8 @@ export function SummaryCard({
   certainty = "measured",
   onClick,
   footnote,
+  level,
+  display,
 }: SummaryCardProps) {
   // An uncertain number must not carry a good/bad colour signal.
   const effectiveTone = certainty === "measured" ? tone : "default";
@@ -60,9 +74,9 @@ export function SummaryCard({
         className={`summary-card-value mono tone-${effectiveTone}`}
         aria-label={certaintyAriaLabel(certainty, label, value)}
       >
-        {shownValue}
+        {display !== undefined && certainty === "measured" ? display : shownValue}
       </div>
-      {certainty !== "measured" && <UncertaintyBadge level={certainty} />}
+      {level ? <CertaintyChip level={level} /> : certainty !== "measured" && <UncertaintyBadge level={certainty} />}
       {sub && <div className="summary-card-sub">{sub}</div>}
       {footnote && <div className="summary-card-footnote">{footnote}</div>}
     </>

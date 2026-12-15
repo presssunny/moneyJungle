@@ -3,7 +3,6 @@ import { sharedGet } from "./queryCache";
 /** Services for planning domains: categories, payment methods, bank, recurring, subscriptions, savings, family, alerts, settings. */
 
 import type {
-  Alert,
   Asset,
   AssetType,
   BalanceDetail,
@@ -165,7 +164,14 @@ export type BankResolution =
   | "credit_card_settled"
   | "credit_card_unitemized"
   | "internal_transfer"
-  | "manual_excluded";
+  | "manual_excluded"
+  | "income_review"
+  | "reimbursement"
+  | "outgoing_review"
+  | "cash_withdrawal"
+  | "transfer_out"
+  | "gift"
+  | "savings_deposit";
 
 export interface ReconcileRow {
   id: number;
@@ -496,24 +502,7 @@ export async function deleteFamilyMember(id: number): Promise<void> {
   await api.delete(`/family/${id}`);
 }
 
-// ---------- Alerts ----------
-
-export async function listAlerts(): Promise<Alert[]> {
-  const { data } = await api.get("/alerts");
-  return data;
-}
-
-export async function markAlertRead(id: number): Promise<void> {
-  await api.patch(`/alerts/${id}/read`);
-}
-
-export async function markAllAlertsRead(): Promise<void> {
-  await api.patch("/alerts/read-all");
-}
-
-export async function deleteAlert(id: number): Promise<void> {
-  await api.delete(`/alerts/${id}`);
-}
+// Alerts: see services/notifications.service.ts (M7.2 notification centre).
 
 // ---------- Settings ----------
 
@@ -527,3 +516,47 @@ export async function updateSettings(input: Partial<Settings>): Promise<Settings
   return data;
 }
 
+
+/** Moves her chosen expense and card rows to one category on her confirmation; a rule only when she asks (P0). */
+/** How far a category move reaches (M7.5b). */
+export type AssignScope = "selected" | "historical" | "future" | "all";
+export type AssignItem = { source: "expense" | "credit" | "income"; id: number };
+type Tally = { count: number; amount: number };
+export interface AssignPreview {
+  scope: AssignScope; categoryId: number | null; categoryName: string; fingerprint: string;
+  merchants: Array<{ key: string; name: string }>;
+  selected: Tally; applies: Tally; unchanged: number;
+  ineligible: Array<{ source: string; id: number; name: string; reason: string }>;
+  historical: Tally & { bySource: Record<string, Tally>; byYear: Record<string, Tally> };
+  manual: Tally & { included: boolean; rows: Array<{ name: string; date: string; amount: number; categoryId: number | null }> };
+  rules: { create: Array<{ keyword: string }>; update: Array<{ id: number; keyword: string; prevCategoryId: number }>; conflicts: Array<{ id: number; keyword: string; matchType: string; categoryId: number; own: boolean }> };
+  aliasSuggestions: Array<{ name: string; key: string; count: number }>;
+}
+export interface AssignOptions { scope: AssignScope; aliases?: string[]; overrideManual?: boolean }
+export interface AssignBatch { batchId: string; at: string; scope: AssignScope; categoryId: number | null; count: number; rules: number; status: "applied" | "undone"; summary: string }
+
+export async function previewAssign(items: AssignItem[], categoryId: number | null, opts: AssignOptions): Promise<AssignPreview> {
+  const { data } = await api.post("/categories/assign/preview", { items, categoryId, ...opts });
+  return data;
+}
+
+/** Applies exactly the preview she approved: the server refuses if its fingerprint no longer matches. */
+export async function applyAssign(items: AssignItem[], categoryId: number | null, opts: AssignOptions, fingerprint: string): Promise<{ batchId: string; assigned: number; skipped: number; rules: { created: number; updated: number } }> {
+  const { data } = await api.post("/categories/assign", { items, categoryId, ...opts, confirm: true, fingerprint });
+  return data;
+}
+
+export async function listAssignBatches(): Promise<AssignBatch[]> {
+  const { data } = await api.get("/categories/assign/batches");
+  return data;
+}
+
+export async function undoAssignBatch(batchId: string): Promise<{ restored: number; kept: number; rulesRemoved: number; rulesRestored: number; rulesKept: number }> {
+  const { data } = await api.post(`/categories/assign/batches/${batchId}/undo`, {});
+  return data;
+}
+
+export async function assignCategory(items: Array<{ source: "expense" | "credit" | "income"; id: number }>, categoryId: number | null, rule?: { keyword: string }): Promise<{ assigned: number; rule: CategoryRule | null }> {
+  const { data } = await api.post("/categories/assign", { items, categoryId, confirm: true, ...(rule ? { rule } : {}) });
+  return data;
+}

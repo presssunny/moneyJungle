@@ -314,6 +314,10 @@
 .bottom-nav {
   display: none;
 }
+/* A dialog is modal: the fixed nav must not sit over its buttons, whichever stacking context the dialog renders in. */
+body.modal-open .bottom-nav {
+  visibility: hidden;
+}
 
 @media (max-width: 860px) {
   .sidebar {
@@ -447,40 +451,11 @@
 
 /* ---------- Buttons ---------- */
 
+/* Geometry, type, colors and transitions of .btn, .btn-md, .btn-sm, .btn-primary,
+   .btn-outline and .btn-danger live in design-system.css; the overridden copies
+   that were here are removed. Only the declarations that still win remain. */
 .btn {
-  border-radius: 6px;
   border: 1px solid transparent;
-  font-weight: 600;
-  transition: opacity 0.12s, background 0.12s;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  justify-content: center;
-}
-
-.btn-md {
-  padding: 9px 16px;
-  font-size: 14px;
-}
-
-.btn-sm {
-  padding: 5px 10px;
-  font-size: 13px;
-}
-
-.btn-primary {
-  background: var(--primary);
-  color: var(--primary-contrast);
-}
-
-.btn-primary:hover {
-  opacity: 0.88;
-}
-
-.btn-outline {
-  background: transparent;
-  color: var(--secondary);
-  border-color: var(--secondary);
 }
 
 .btn-outline:hover {
@@ -495,12 +470,6 @@
 .btn-ghost:hover {
   color: var(--text);
   background: color-mix(in srgb, var(--text) 6%, transparent);
-}
-
-.btn-danger {
-  background: transparent;
-  color: var(--danger);
-  border-color: var(--danger);
 }
 
 .btn-danger:hover {
@@ -534,9 +503,14 @@
   color: var(--text);
   padding: 9px 12px;
   font-size: 14px;
-  outline: none;
+  outline: none; /* mouse focus shows the border color; keyboard focus gets the ring below */
   transition: border-color 0.12s;
   width: 100%;
+}
+
+.field-input:focus-visible {
+  outline: 3px solid var(--focus, var(--primary));
+  outline-offset: 2px;
 }
 
 .field-input:focus {
@@ -655,23 +629,15 @@
 
 /* ---------- Cards ---------- */
 
-.card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 18px;
-}
-
+/* .card surface, padding and radius, and the card title's size/weight, are set
+   by design-system.css; only the declarations nothing overrides stay here. */
 .card-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 14px;
 }
 
 .card-title {
-  font-size: 15px;
-  font-weight: 600;
   color: var(--text);
 }
 
@@ -687,22 +653,14 @@
   font-size: 14px;
 }
 
+/* th/td padding, th type and border, and the row hover are set by design-system.css. */
 .table th {
   color: var(--text-muted);
-  font-weight: 500;
-  font-size: 12.5px;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
 
 .table td {
-  padding: 10px;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
-}
-
-.table tbody tr:hover {
-  background: color-mix(in srgb, var(--primary) 4%, transparent);
 }
 
 /* ---------- Table → cards on narrow screens ----------
@@ -752,7 +710,7 @@
     gap: 12px;
     padding: 7px 0;
     border-bottom: 1px solid color-mix(in srgb, var(--border) 40%, transparent);
-    text-align: right !important; /* overrides the per-column inline alignment */
+    text-align: start !important; /* overrides the per-column inline alignment (start = right in RTL) */
   }
 
   .table td::before {
@@ -1176,21 +1134,15 @@
   align-items: flex-start;
   gap: 8px;
   padding: 20px;
-  background: var(--bg);
   border: 2px solid var(--border);
-  border-radius: 14px;
   color: var(--text);
   text-align: start;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
+/* background, radius and the active state are set by design-system.css. */
 
 .theme-card:hover {
   border-color: var(--secondary);
-}
-
-.theme-card-active {
-  border-color: var(--primary);
-  box-shadow: var(--glow);
 }
 
 .theme-card-check {
@@ -1565,6 +1517,21 @@
   margin-top: 8px;
 }
 
+.month-data-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-inline-start: 3px solid var(--border);
+  background: var(--bg);
+  border-radius: 8px;
+}
+.month-data-notice p { margin: 0; }
+.imported-months { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-block: 12px; }
+.imported-months p { margin: 0; }
+.imported-months-list { margin: 0; padding-inline-start: 20px; }
 .credit-month-card {
   display: flex;
   flex-direction: column;
@@ -1953,6 +1920,25 @@
   border: 1px solid color-mix(in srgb, var(--text-muted) 35%, transparent);
 }
 
+/* M7 certainty levels. Verified: the source's own figure — quiet success hue. */
+.uncert-badge-verified {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--success) 40%, transparent);
+}
+/* User-reported: her own entry — neutral text, solid outline. */
+.uncert-badge-reported {
+  color: var(--text);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--text-muted) 55%, transparent);
+}
+/* Estimated: derived, not reported — same muted look as a scenario, dotted. */
+.uncert-badge-estimated {
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--text-muted) 14%, transparent);
+  border: 1px dotted color-mix(in srgb, var(--text-muted) 55%, transparent);
+}
+
 /* Unknown: attention-worthy but never good/bad — warning hue, dashed outline. */
 .uncert-badge-unknown {
   color: var(--warning);
@@ -2264,6 +2250,9 @@
 }
 
 /* The toolbar sits tighter to the content it acts on. */
+/* M9.1: the selection-bar slot has no box of its own, so sticky bars placed in it are bounded by the whole page. */
+.page-shell-selection { display: contents; }
+
 .page-shell-toolbar {
   margin-bottom: -4px;
 }
@@ -2324,9 +2313,7 @@
   }
 
   .summary-card-clickable:hover {
-    transform: translateY(-2px);
     border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
-    box-shadow: 0 10px 24px -14px rgba(0, 0, 0, 0.5);
   }
 }
 
@@ -2340,17 +2327,7 @@
   transition: background 0.12s ease;
 }
 
-/* Toasts slide in from the edge they live on. */
-.toast {
-  animation: toast-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.98);
-  }
-}
+/* Toast entrance animation and its keyframes are defined once, in globals.css. */
 
 /* Modal content follows its overlay rather than snapping into place. */
 .modal {
@@ -2772,6 +2749,15 @@
   display: inline-grid;
   place-items: center;
   vertical-align: super;
+  position: relative;
+}
+
+/* The visible "?" stays 16px; an invisible 4px ring around it makes the hit area 24×24 (WCAG 2.5.8). */
+.tip-trigger::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
 }
 
 .tip-trigger:hover,

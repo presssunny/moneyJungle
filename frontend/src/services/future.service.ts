@@ -29,3 +29,9 @@ export async function assignCreditCard(importId: number, cardId: number | null) 
 export async function assignTransactionCard(id: number, cardId: number | null) {
   await api.patch(`/credit/transactions/${id}/card`, { cardId });
 }
+
+/** UX3 — read-only: bank card debits beside the card file's charge cycles (existing endpoint). Evidence only. */
+export async function getCardChargeReport(): Promise<import("../types/models").CardChargeReport> {
+  const { data } = await api.get<import("../types/models").CardChargeReport>("/bank/card-charge-report");
+  return data;
+}

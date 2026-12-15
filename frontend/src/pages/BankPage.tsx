@@ -1,4 +1,5 @@
-import { uploadSession } from "../services/journey.service";
+import { listImportSessions, pendingBankImports, uploadSession } from "../services/journey.service";
+import { PendingImportNotice } from "../components/bank/PendingImports";
 import { useMemo, useState, type FormEvent } from "react";
 import { AsyncSection } from "../components/common/AsyncSection";
 import { PageShell } from "../components/common/PageShell";
@@ -49,6 +50,8 @@ export default function BankPage() {
   const { monthKey } = useMonth();
   const { expenseCategories } = useLookups();
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  // Statements read but not yet approved: shown on their account until completed, refreshed after every change.
+  const sessionsRes = useAsync(listImportSessions, []);
   const [accountOpen, setAccountOpen] = useState(false);
   // Blank balance = unknown; a typed one is what the bank shows today.
   const [accountForm, setAccountForm] = useState({ bankName: "", accountName: "", currentBalance: "" });
@@ -323,6 +326,7 @@ export default function BankPage() {
               >
                 ✕
               </button>
+              {pendingBankImports(sessionsRes.data, account.id).map((s) => <PendingImportNotice key={s.id} session={s} />)}
             </div>
             ))}
           </div>
@@ -383,7 +387,9 @@ export default function BankPage() {
       {(selected?.balanceDetail?.basis === "accumulated" || selected?.balanceDetail?.basis === "unknown") && (
         <Card title={selected.balanceDetail.basis === "unknown" ? "יתרה לא ידועה" : "היתרה לא מאומתת"}>
           <p className="settings-hint">
-            {selected.balanceDetail.basis === "unknown"
+            {pendingBankImports(sessionsRes.data, selected.id).length
+              ? "לחשבון הזה יש דוח בנק שכבר הועלה וממתין לאישור (מפורט בכרטיס החשבון). היתרה תיקבע ממנו אחרי האישור, ואין צורך להעלות דוח נוסף. אפשר בינתיים להזין יתרה ידנית."
+              : selected.balanceDetail.basis === "unknown"
               ? "לא נמסרה יתרת פתיחה ואין דוח עם יתרה. כדי לראות יתרה, יש להזין את היתרה שמופיעה בבנק ואת התאריך שלה, או להעלות דוח הכולל יתרה."
               : "כדי לדייק, יש להזין את היתרה שמופיעה בבנק ואת התאריך שלה, או להעלות דוח הכולל יתרה."}
           </p>

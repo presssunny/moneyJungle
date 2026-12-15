@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { SelectionSlot } from "./selectionSlot";
 
 /**
  * The slot order every screen shares, enforced once instead of re-decided per
@@ -42,9 +43,13 @@ export function PageShell({
   actions,
   children,
 }: PageShellProps) {
+  // Selection bars of every card and panel on this page land here (M9.1): bounded by the page, stacked, never overlapping.
+  const [selectionSlot, setSelectionSlot] = useState<HTMLDivElement | null>(null);
   return (
+    <SelectionSlot.Provider value={selectionSlot}>
     <div className="page-shell">
       {toolbar && <div className="page-shell-toolbar">{toolbar}</div>}
+      <div className="page-shell-selection" ref={setSelectionSlot} />
       {hero && <section className="page-shell-hero">{hero}</section>}
       {summary && <section className="page-shell-summary">{summary}</section>}
       {insights && <section className="page-shell-insights">{insights}</section>}
@@ -58,5 +63,6 @@ export function PageShell({
       {children}
       {actions && <section className="page-shell-actions">{actions}</section>}
     </div>
+    </SelectionSlot.Provider>
   );
 }

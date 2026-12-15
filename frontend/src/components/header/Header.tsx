@@ -3,6 +3,7 @@ import { CommandPalette } from "../search/CommandPalette";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { MANAGE_NAV, breadcrumbTrail, routeTitle } from "../../app/navigation";
 import { useGateAuth } from "../../hooks/useGateAuth";
+import { usePrivacy } from "../../context/privacyState";
 
 /**
  * Title + account actions only. The month picker moved to the sticky FilterBar
@@ -11,6 +12,7 @@ import { useGateAuth } from "../../hooks/useGateAuth";
 export function Header() {
   const location = useLocation();
   const { logout } = useGateAuth();
+  const { hidden: amountsHidden, toggle: togglePrivacy } = usePrivacy();
   const current = routeTitle(location.pathname);
   const trail = breadcrumbTrail(location.pathname);
 
@@ -35,6 +37,17 @@ export function Header() {
       <div className="header-actions">
         <CommandPalette />
         <NavLink to="/imports" className="btn btn-ghost btn-sm"><Icon name="upload"/>העלאת דוחות</NavLink>
+        {/* Privacy mode: the name stays "הסתרת סכומים"; aria-pressed says whether it is on. */}
+        <button
+          type="button"
+          className="header-icon-btn privacy-toggle"
+          onClick={togglePrivacy}
+          aria-pressed={amountsHidden}
+          aria-label="הסתרת סכומים"
+          title="הסתרת סכומים"
+        >
+          <Icon name={amountsHidden ? "eye-off" : "eye"}/>
+        </button>
         <NavLink to={MANAGE_NAV.path} className="header-icon-btn" title={MANAGE_NAV.label} aria-label={MANAGE_NAV.label}>
           <Icon name="settings"/>
         </NavLink>

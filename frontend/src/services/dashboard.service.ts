@@ -1,10 +1,15 @@
-import type { DashboardCharts, DashboardSummary, RecentLists } from "../types/dashboard.types";
+import type { DashboardCharts, DashboardSummary, DataAvailability, RecentLists } from "../types/dashboard.types";
 import type { Achievements, DashboardInsights } from "../types/models";
 import { api } from "./api";
 
 function monthParams(monthKey: string) {
   const [year, month] = monthKey.split("-").map(Number);
   return { year, month };
+}
+
+export async function getDataAvailability(): Promise<DataAvailability> {
+  const { data } = await api.get("/dashboard/data-months");
+  return data;
 }
 
 export async function getSummary(monthKey: string): Promise<DashboardSummary> {

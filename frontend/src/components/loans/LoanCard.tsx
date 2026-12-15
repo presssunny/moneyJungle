@@ -172,7 +172,8 @@ export function LoanCard({ loan, actions }: { loan: Loan; actions: LoanActions }
       ) : (
         <div className="loan-card-facts">
           <Fact label={<>יתרת <Term name="קרן" /></>} value={amount(loan.currentBalance)} />
-          <Fact label="החזר חודשי" value={formatCurrency(loan.monthlyPayment)} />
+          {loan.scheduleBalanceAsOf && <p className="text-muted loan-balance-source">יתרה לפי לוח הסילוקין, לפני התשלום של {formatDate(loan.scheduleBalanceAsOf)}. לא אומתה מול הבנק.</p>}
+          <Fact label={loan.scheduleBalanceAsOf ? "ההחזר הבא לפי הלוח" : "החזר חודשי"} value={formatCurrency(loan.monthlyPayment)} />
           <Fact
             label="ריבית שנתית"
             value={loan.annualInterestRate === null ? null : `${loan.annualInterestRate}%`}

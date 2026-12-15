@@ -1,8 +1,11 @@
 import { uploadSession } from "../services/journey.service";
 import { useEffect, useRef, useState } from "react";
 import { CreditWallet } from "../components/credit/CreditWallet";
+import { CardBillingPanel } from "../components/credit/CardBillingPanel";
+import { CardSettlementPanel } from "../components/credit/CardSettlementPanel";
+import { SectionBoundary } from "../components/common/SectionBoundary";
 import { listCreditCards } from "../services/future.service";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AsyncSection } from "../components/common/AsyncSection";
 import { PageShell } from "../components/common/PageShell";
 import { Button } from "../components/common/Button";
@@ -15,13 +18,15 @@ import { Select } from "../components/common/Select";
 import { SkeletonCard, SkeletonChart, SkeletonRows } from "../components/common/Skeleton";
 import { Table, type Column } from "../components/common/Table";
 import { WidgetError } from "../components/common/WidgetError";
+import { MoneyValue } from "../components/common/MoneyValue";
 import { CategoryBarChart } from "../components/dashboard/CategoryBarChart";
 import { SummaryCard } from "../components/dashboard/SummaryCard";
 import { useMonth } from "../context/MonthContext";
 import { useAsync } from "../hooks/useAsync";
 import { useLookups } from "../hooks/useLookups";
 import { apiErrorMessage } from "../services/api";
-import { getCharts } from "../services/dashboard.service";
+import { getCharts, getDataAvailability } from "../services/dashboard.service";
+import { MonthDataNotice } from "../components/dashboard/MonthDataNotice";
 import {
   confirmCreditImport,
   deleteCreditImport,
@@ -31,8 +36,8 @@ import {
   updateCreditTransaction,
 } from "../services/finance.service";
 import { createRule } from "../services/planning.service";
-import type { CreditImport, CreditImportDetail, CreditTransaction } from "../types/models";
-import { currentMonthKey, formatCurrency, formatDate, formatMonthKey } from "../utils/format";
+import { isSpendingCreditType, type CreditImport, type CreditImportDetail, type CreditTransaction } from "../types/models";
+import { cardDigits, currentMonthKey, formatCurrency, formatDate, formatMonthKey } from "../utils/format";
 
 /**
  * טאב־משנה "אשראי" (IA §6.2). The KPI row is scoped to the SELECTED import and
@@ -60,10 +65,17 @@ export default function CreditPage() {
   const [uploadCardId, setUploadCardId] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const importPanelRef = useRef<HTMLDetailsElement>(null);
+  const revealedFor = useRef<number | null>(null);
+  const confirmingRef = useRef(false);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmFeedback, setConfirmFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const returnTo = params.get("returnTo");
+  const importReturn = returnTo && /^\/imports\?session=[0-9a-f-]{36}$/i.test(returnTo) ? returnTo : null;
 
   const importsRes = useAsync(() => listCreditImports(), [reloadKey], "לא הצלחנו לטעון את פירוטי הכרטיסים שהועלו");
   const cardsRes = useAsync(() => listCreditCards(), [reloadKey], "לא הצלחנו לטעון את הכרטיסים לייבוא");
   const chartsRes = useAsync(() => getCharts(monthKey), [monthKey, reloadKey], "לא הצלחנו לטעון את הפילוח לפי קטגוריה");
+  const availabilityRes = useAsync(getDataAvailability, [reloadKey]);
   const imports = importsRes.data;
 
   const load = () => setReloadKey((k) => k + 1);
@@ -107,11 +119,40 @@ export default function CreditPage() {
     setSelected(await getCreditImport(imp.id));
   }
 
+  // With importId the approval is why she came: open its panel and put the button in front of her, once.
+  useEffect(() => {
+    if (!requestedImport || !selected || selected.id !== Number(requestedImport) || revealedFor.current === selected.id) return;
+    revealedFor.current = selected.id;
+    const panel = importPanelRef.current;
+    if (!panel) return;
+    panel.open = true;
+    requestAnimationFrame(() => {
+      const button = panel.querySelector<HTMLButtonElement>("[data-confirm-import]");
+      (button ?? panel).scrollIntoView({ block: "center" });
+      button?.focus();
+    });
+  }, [requestedImport, selected]);
+
   async function confirm(id: number) {
-    const detail = await confirmCreditImport(id);
-    setSelected(detail);
-    setMessage("הייבוא אושר — העסקאות נספרות עכשיו בהוצאות החודש");
-    load();
+    if (confirmingRef.current) return; // a second click while the first is on its way sends nothing
+    confirmingRef.current = true;setConfirming(true);setConfirmFeedback(null);
+    try {
+      setSelected(await confirmCreditImport(id));
+      setConfirmFeedback({ ok: true, text: "הפירוט אושר — העסקאות נספרות עכשיו בהוצאות החודש." });
+      load();
+    } catch (err) {
+      // The server is the judge: an import it already holds as confirmed is confirmed, whatever this request got back.
+      const current = await getCreditImport(id).catch(() => null);
+      if (current?.status === "confirmed") {
+        setSelected(current);
+        setConfirmFeedback({ ok: true, text: "הפירוט כבר אושר — אין צורך לאשר שוב." });
+        load();
+      } else {
+        setConfirmFeedback({ ok: false, text: `${apiErrorMessage(err, "האישור לא נשמר.")} אפשר לנסות שוב.` });
+      }
+    } finally {
+      confirmingRef.current = false;setConfirming(false);
+    }
   }
 
   function removeImport(imp: CreditImport) {
@@ -182,10 +223,10 @@ export default function CreditPage() {
   const pendingTransactions = pendingImports.reduce((sum, imp) => sum + imp.totalTransactions, 0);
   const selectedTransactions = selected?.transactions ?? [];
   const financingTotal = selectedTransactions
-    .filter((tx) => tx.transactionType === "financing")
+    .filter((tx) => !isSpendingCreditType(tx.transactionType))
     .reduce((sum, tx) => sum + Number(tx.amount), 0);
   const uncategorizedCount = selectedTransactions.filter(
-    (tx) => tx.categoryId === null && tx.transactionType !== "financing"
+    (tx) => tx.categoryId === null && isSpendingCreditType(tx.transactionType)
   ).length;
   const thisMonth = currentMonthKey();
   const nextBilling =
@@ -205,7 +246,7 @@ export default function CreditPage() {
     { key: "file", header: "קובץ", render: (row) => row.fileName },
     { key: "months", header: "חודשי חיוב", render: (row) => monthRange(row) },
     { key: "count", header: "עסקאות", align: "center", render: (row) => row.totalTransactions },
-    { key: "total", header: "הוצאה בפועל", align: "left", render: (row) => <span className="mono">{formatCurrency(row.totalAmount)}</span> },
+    { key: "total", header: "הוצאה בפועל", align: "left", render: (row) => <MoneyValue amount={Number(row.totalAmount)} /> },
     {
       key: "status",
       header: "סטטוס",
@@ -230,11 +271,13 @@ export default function CreditPage() {
     credit: { label: "תשלומים", className: "tx-badge tx-badge-info" },
     refund: { label: "זיכוי", className: "tx-badge tx-badge-good" },
     financing: { label: "אשראי מתגלגל", className: "tx-badge tx-badge-muted" },
+    loan_proceeds: { label: "קבלת הלוואה", className: "tx-badge tx-badge-muted" },
+    loan_repayment: { label: "החזר הלוואה", className: "tx-badge tx-badge-muted" },
   };
 
   const txColumns: Column<CreditTransaction>[] = [
-    { key: "date", header: "תאריך עסקה", render: (row) => formatDate(row.transactionDate) },
-    { key: "charge", header: "מועד חיוב", render: (row) => (row.chargeDate ? formatDate(row.chargeDate) : "—") },
+    { key: "date", header: "תאריך רכישה", render: (row) => formatDate(row.transactionDate) },
+    { key: "charge", header: "מועד חיוב בכרטיס", render: (row) => (row.chargeDate ? formatDate(row.chargeDate) : "לא ידוע") },
     {
       key: "business",
       header: "בית עסק",
@@ -253,15 +296,15 @@ export default function CreditPage() {
       align: "left",
       render: (row) => {
         const amount = Number(row.amount);
-        return <span className={`mono ${amount < 0 ? "text-success" : ""}`}>{formatCurrency(amount)}</span>;
+        return <MoneyValue amount={amount} className={amount < 0 ? "text-success" : ""} />;
       },
     },
-    { key: "payments", header: "תשלומים", align: "center", render: (row) => (row.paymentCount > 1 ? row.paymentCount : "—") },
+    { key: "payments", header: "תשלומים", align: "center", render: (row) => (row.paymentCount > 1 ? `${row.paymentCount} תשלומים` : "—") },
     {
       key: "category",
       header: "קטגוריה",
       render: (row) =>
-        row.transactionType === "financing" ? (
+        !isSpendingCreditType(row.transactionType) ? (
           <span className="text-muted">— לא נספר —</span>
         ) : (
           <Select
@@ -286,7 +329,7 @@ export default function CreditPage() {
 
   const importToolbar = (
         <>
-          <Select label="כרטיס בדוח שמעלים" value={uploadCardId} disabled={uploading || cardsRes.loading} onChange={(e) => setUploadCardId(e.target.value)} options={[{ value: "", label: "ללא שיוך / דוח עם כמה כרטיסים" }, ...(cardsRes.data ?? []).map((card) => ({ value: String(card.id), label: `${card.name} · ${card.lastFour}` }))]} />
+          <Select label="כרטיס בדוח שמעלים" value={uploadCardId} disabled={uploading || cardsRes.loading} onChange={(e) => setUploadCardId(e.target.value)} options={[{ value: "", label: "ללא שיוך / דוח עם כמה כרטיסים" }, ...(cardsRes.data ?? []).map((card) => ({ value: String(card.id), label: `${card.name} · ${cardDigits(card.lastFour)}` }))]} />
           <Button onClick={() => fileRef.current?.click()} disabled={uploading}>
             {uploading ? "מעלה..." : "העלאת פירוט כרטיס 📂"}
           </Button>
@@ -317,13 +360,15 @@ export default function CreditPage() {
         <WidgetError title="לא הצלחנו לפתוח את הייבוא האחרון" detail={detailError} onRetry={load} inline />
       )}
 
-      <CreditWallet monthKey={monthKey} revision={reloadKey} imports={imports ?? []} onChanged={load} onImport={() => {
+      <SectionBoundary title="הארנק לא הוצג. שאר הדף לא הושפע."><CreditWallet key={monthKey} monthKey={monthKey} revision={reloadKey} imports={imports ?? []} onChanged={load} onImport={() => {
         if (importPanelRef.current) {
           importPanelRef.current.open = true;
           importPanelRef.current.scrollIntoView({ block: "start" });
           importPanelRef.current.querySelector("summary")?.focus();
         }
-      }} />
+      }} /></SectionBoundary>
+      <SectionBoundary title="נתוני החיוב של הכרטיסים לא הוצגו. שאר הדף לא הושפע."><CardBillingPanel /></SectionBoundary>
+      <SectionBoundary title="התאמת חיובי הכרטיס בבנק לא הוצגה. שאר הדף לא הושפע."><CardSettlementPanel /></SectionBoundary>
 
       <details className="card" ref={importPanelRef}><summary>ייבוא דוחות, אישור וסיווג עסקאות {pendingTransactions > 0 ? `(${pendingTransactions} ממתינות)` : ""}</summary>
       <div className="page-toolbar">{importToolbar}</div>
@@ -367,6 +412,7 @@ export default function CreditPage() {
       </div>
 
       <Card title={`עסקאות בכרטיס לפי קטגוריה — ${formatMonthKey(monthKey)}`}>
+        {availabilityRes.data && <MonthDataNotice data={availabilityRes.data} scope="credit" />}
         <AsyncSection
           resource={chartsRes}
           errorTitle="לא הצלחנו לטעון את פילוח האשראי"
@@ -424,7 +470,7 @@ export default function CreditPage() {
                   onClick={() => setMonthFilter(monthFilter === m.monthKey ? null : m.monthKey)}
                 >
                   <span className="credit-month-name">{formatMonthKey(m.monthKey)}</span>
-                  <span className="credit-month-total mono">{formatCurrency(m.total)}</span>
+                  <span className="credit-month-total"><MoneyValue amount={m.total} /></span>
                   <span className="text-muted">{m.count} עסקאות</span>
                 </button>
                 <button
@@ -456,13 +502,22 @@ export default function CreditPage() {
                 </Button>
               )}
               {selected.status !== "confirmed" ? (
-                <Button size="sm" onClick={() => confirm(selected.id)}>אישור הייבוא ✓</Button>
+                <Button size="sm" data-confirm-import disabled={confirming} aria-busy={confirming} onClick={() => confirm(selected.id)}>
+                  {confirming ? "מאשרים…" : "אישור הייבוא ✓"}
+                </Button>
               ) : (
                 <span className="text-success">מאושר ✓</span>
               )}
             </span>
           }
         >
+          {confirmFeedback && (confirmFeedback.ok ? (
+            <p role="status" className="info-banner">
+              {confirmFeedback.text}{importReturn && <> <Link to={importReturn}>חזרה לסיום הייבוא</Link></>}
+            </p>
+          ) : (
+            <p role="alert" className="error-message">{confirmFeedback.text}</p>
+          ))}
           <div className="filter-bar">
             <Input
               placeholder="חיפוש בית עסק…"

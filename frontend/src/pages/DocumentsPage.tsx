@@ -23,7 +23,7 @@ import {
   type RollbackResult,
 } from "../services/documents.service";
 import { toast } from "../services/toast";
-import { formatDate } from "../utils/format";
+import { formatAmountText, formatDate } from "../utils/format";
 
 const STATUS: Record<DocumentRecord["status"], { icon: string; label: string; tone: string }> = {
   imported: { icon: "✅", label: "נוסף", tone: "success" },
@@ -357,7 +357,7 @@ export default function DocumentsPage() {
               {undone.reopenedLoans.map((loan, index) => (
                 <li key={`${loan.loanName}-${index}`}>
                   ההלוואה <strong>{loan.loanName}</strong> חזרה להיות פעילה עם יתרה של{" "}
-                  {loan.balance.toLocaleString("he-IL")} ₪ — היא נסגרה בגלל שורה שנמחקה עכשיו.
+                  {formatAmountText(loan.balance)} — היא נסגרה בגלל שורה שנמחקה עכשיו.
                 </li>
               ))}
               {/* No record of which row closed it, so no honest balance to restore. */}

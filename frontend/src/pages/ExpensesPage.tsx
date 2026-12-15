@@ -1,6 +1,12 @@
-import { TransactionFilters } from "../components/common/TransactionFilters";
+import { PeriodSummary, TransactionFilters } from "../components/common/TransactionFilters";
 import { useLedgerQuery } from "../hooks/useLedgerQuery";
 import { ExpenseEditor } from "../components/expenses/ExpenseEditor";
+import { BulkCategoryBar } from "../components/expenses/BulkCategoryBar";
+import { toast } from "../services/toast";
+import { AssignCategoryDialog } from "../components/expenses/AssignCategoryDialog";
+import { rowKey } from "../components/expenses/ledgerRow";
+import { OutgoingMoneyPanel } from "../components/expenses/OutgoingMoneyPanel";
+import { SectionBoundary } from "../components/common/SectionBoundary";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AsyncSection } from "../components/common/AsyncSection";
@@ -49,6 +55,17 @@ export default function ExpensesPage() {
   const [editing, setEditing] = useState<Expense | null>(null);
   const [form, setForm] = useState<ExpenseInput>(emptyForm(monthKey));
   const [reloadKey, setReloadKey] = useState(0);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  // The selection belongs to the rows on screen (UX1b): a new month, filter, period or page starts with none picked, so no
+  // hidden row stays selected and the bar's count is always what she sees. Reset during render — no frame with a stale count.
+  // filterKey already carries the month and the period range; a reload after an assignment keeps the key (onDone clears).
+  const selectionKey = `${ledger.filterKey}#${ledger.page}`;
+  const [selectionFor, setSelectionFor] = useState(selectionKey);
+  if (selectionFor !== selectionKey) { setSelectionFor(selectionKey); setSelected(new Set()); }
+  // The row whose category she is changing from its own cell (M7.5b) — same dialog and preview as the bulk bar.
+  const [single, setSingle] = useState<Expense | null>(null);
+  const picked = (items: Expense[]) => items.filter((r) => selected.has(rowKey(r)));
+  const toggle = (key: string) => setSelected((old) => { const next = new Set(old); if (next.has(key)) next.delete(key); else next.add(key); return next; });
 
   const expensesRes = useAsync(
     () => listExpenseLedger(monthKey, ledger.filters, ledger.page),
@@ -112,6 +129,7 @@ export default function ExpensesPage() {
   }
 
   const columns: Column<Expense>[] = [
+    { key: "pick", header: "", render: (row) => <input type="checkbox" aria-label={`בחירת ${row.businessName || row.description || "תנועה"} ${formatDate(row.expenseDate)}`} checked={selected.has(rowKey(row))} onChange={() => toggle(rowKey(row))} /> },
     { key: "date", priority: "secondary", header: "תאריך", render: (row) => formatDate(row.expenseDate) },
     {
       key: "name",
@@ -133,14 +151,13 @@ export default function ExpensesPage() {
       key: "category",
       priority: "secondary",
       header: "קטגוריה",
-      render: (row) =>
-        row.category ? (
-          <span>
-            {row.category.icon} {row.category.name}
-          </span>
-        ) : (
-          <span className="text-warning">לא מסווג</span>
-        ),
+      render: (row) => (
+        <button type="button" className="category-cell-button" onClick={() => setSingle(row)}
+          aria-label={`שינוי קטגוריה: ${row.businessName || row.description || "תנועה"} ${formatDate(row.expenseDate)}`}>
+          {row.category ? <span>{row.category.icon} {row.category.name}</span> : <span className="text-warning">לא מסווג</span>}
+          <span aria-hidden="true" className="category-cell-edit">✎</span>
+        </button>
+      ),
     },
     {
       key: "method",
@@ -183,6 +200,9 @@ export default function ExpensesPage() {
 
 
 
+      {/* Page level, not inside the ledger card: a sticky element never leaves its parent, so inside a short card the bar
+          scrolled away with it (M8). Here it stays below the header for the whole page; selection and undo are unchanged. */}
+      <BulkCategoryBar selected={picked(expensesRes.data?.items ?? [])} categories={expenseCategories} onDone={() => { setSelected(new Set()); load(); }} />
       <Card>
         <AsyncSection
           resource={expensesRes}
@@ -192,13 +212,13 @@ export default function ExpensesPage() {
           {data => (<>
             <div className="ledger-summary"><div><span className="ledger-summary-label">הוצאות החודש</span><strong className="mono">{formatCurrency(data.monthTotal)}</strong></div><span className="text-muted">{data.monthCount} תנועות רשומות</span></div>
             <TransactionFilters kind="expenses" options={expenseCategories.map(c => ({ value: c.id, label: c.name }))}/>
-            <p className="ledger-count" role="status">{data.filteredCount} תנועות בסינון{filtersActive && <> · <strong className="mono">{formatCurrency(data.filteredTotal)}</strong></>}</p>
+            <PeriodSummary range={data.range} count={data.filteredCount} total={data.filteredTotal}/>
             <Table
               variant="ledger"
               columns={columns}
               rows={data.items}
               pageSize={0}
-              rowKey={(row) => `${row.source ?? "manual"}-${row.id}`}
+              rowKey={rowKey}
               emptyState={
                 /* "אין נתונים" and "המסנן חתך הכול" need opposite actions, so they
                    must not share one message (§4.5). */
@@ -231,9 +251,16 @@ export default function ExpensesPage() {
         </AsyncSection>
       </Card>
 
+      <SectionBoundary title="כל הכסף שיצא מהבנק"><OutgoingMoneyPanel /></SectionBoundary>
+
       <Modal title={editing ? "עריכת הוצאה" : "הוספת הוצאה"} open={formOpen} onClose={() => setFormOpen(false)}>
         <ExpenseEditor key={editing?.id ?? "new"} expenseId={editing?.id} initial={form} onSaved={() => { setFormOpen(false); load(); }} onCancel={() => setFormOpen(false)} />
       </Modal>
+
+      {/* Page level with the other dialogs, not inside the ledger card (UX1b); the cell button that opened it stays mounted. */}
+      <AssignCategoryDialog open={single !== null} items={single ? [{ source: single.source === "credit" ? "credit" : "expense", id: single.id }] : []}
+        initialCategoryId={single?.categoryId ?? null} categories={expenseCategories} onClose={() => setSingle(null)}
+        onDone={(_batch, assigned) => { setSingle(null);toast.success(`שויכו ${assigned} תנועות — אפשר לבטל בדף הקטגוריות`);load(); }} />
 
       {confirm.dialog}
     </PageShell>

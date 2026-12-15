@@ -1,4 +1,7 @@
-import { TransactionFilters } from "../components/common/TransactionFilters";
+import { PeriodSummary, TransactionFilters } from "../components/common/TransactionFilters";
+import { useLookups } from "../hooks/useLookups";
+import { CategoryPicker } from "../components/common/CategoryPicker";
+import { BulkCategoryBar } from "../components/expenses/BulkCategoryBar";
 import { useLedgerQuery } from "../hooks/useLedgerQuery";
 import { lazy, Suspense, useMemo, useState, type FormEvent } from "react";
 import { AsyncSection } from "../components/common/AsyncSection";
@@ -17,6 +20,8 @@ import { Pager } from "../components/common/Pager";
 const CategoryBarChart=lazy(()=>import("../components/dashboard/CategoryBarChart").then(module=>({default:module.CategoryBarChart})));
 import { SummaryCard } from "../components/dashboard/SummaryCard";
 import { useMonth } from "../context/MonthContext";
+import { IncomingMoneyPanel } from "../components/incomes/IncomingMoneyPanel";
+import { SectionBoundary } from "../components/common/SectionBoundary";
 import { useAsync } from "../hooks/useAsync";
 import { apiErrorMessage } from "../services/api";
 import { createIncome, deleteIncome, listIncomeLedger, updateIncome, type IncomeInput } from "../services/finance.service";
@@ -41,6 +46,7 @@ const emptyForm = (monthKey: string): IncomeInput => ({
   type: "salary",
   description: "",
   incomeDate: `${monthKey}-01`,
+  categoryId: null,
 });
 
 export default function IncomesPage() {
@@ -55,7 +61,14 @@ export default function IncomesPage() {
   const [reloadKey, setReloadKey] = useState(0);
 
   const ledger = useLedgerQuery("incomes", monthKey);
-  const incomesRes = useAsync(() => listIncomeLedger(monthKey, ledger.filters, ledger.page), [monthKey, reloadKey, ledger.filterKey, ledger.page], "לא הצלחנו לטעון את ההכנסות", ["incomes","imports","bank","documents"]);
+  const incomesRes = useAsync(() => listIncomeLedger(monthKey, ledger.filters, ledger.page), [monthKey, reloadKey, ledger.filterKey, ledger.page], "לא הצלחנו לטעון את ההכנסות", ["incomes","imports","bank","documents","categories"]);
+  const { incomeCategories } = useLookups();
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  // As on the expenses ledger (UX1b): a new month, filter, period or page starts with no row picked, reset during render.
+  const selectionKey = `${ledger.filterKey}#${ledger.page}`;
+  const [selectionFor, setSelectionFor] = useState(selectionKey);
+  if (selectionFor !== selectionKey) { setSelectionFor(selectionKey); setSelected(new Set()); }
+  const toggle = (id: number) => setSelected((old) => { const next = new Set(old); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const load = () => setReloadKey((k) => k + 1);
 
   // Grouped on the server over the filtered rows; the month total stays monthTotals' figure (CLAUDE.md §4).
@@ -82,6 +95,7 @@ export default function IncomesPage() {
       description: income.description ?? "",
       incomeDate: income.incomeDate.slice(0, 10),
       isRecurring: income.isRecurring,
+      categoryId: income.categoryId ?? null,
     });
     setError("");
     setFormOpen(true);
@@ -98,7 +112,13 @@ export default function IncomesPage() {
       setFormOpen(false);
       load();
     } catch (err) {
-      setError(apiErrorMessage(err));
+      // The same money may already be counted from the bank: she decides whether this is a different income.
+      const status = (err as { response?: { status?: number } }).response?.status;
+      if (status === 409 && !editing) {
+        const payload = { ...form, description: form.description || null, confirmNotDuplicate: true };
+        confirm.ask({ title: "ייתכן שההכנסה כבר נספרה", message: apiErrorMessage(err), confirmLabel: "זו הכנסה אחרת — להוסיף" },
+          async () => { await createIncome(payload as IncomeInput);setFormOpen(false);load(); });
+      } else setError(apiErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -125,9 +145,11 @@ export default function IncomesPage() {
   }
 
   const columns: Column<Income>[] = [
+    { key: "pick", header: "", render: (row) => <input type="checkbox" aria-label={`בחירת ${row.description || "הכנסה"} ${formatDate(row.incomeDate)}`} checked={selected.has(row.id)} onChange={() => toggle(row.id)} /> },
     { key: "date", priority: "secondary", header: "תאריך", render: (row) => formatDate(row.incomeDate) },
     { key: "desc", priority: "primary", header: "תיאור", render: (row) => row.description || "—" },
     { key: "type", priority: "secondary", header: "סוג", render: (row) => typeLabel(row.type) },
+    { key: "category", priority: "secondary", header: "קטגוריה", render: (row) => row.category ? <span>{row.category.icon} {row.category.name}</span> : <span className="text-muted">—</span> },
     {
       key: "amount",
       priority: "amount",
@@ -153,6 +175,8 @@ export default function IncomesPage() {
       toolbar={<Button onClick={openCreate}>+ הוספת הכנסה</Button>}
 
     >
+      {/* Page level, as on the expenses ledger (M8, UX1b): inside the card the sticky bar scrolled away with it. */}
+      <BulkCategoryBar kind="incomes" selected={(incomesRes.data?.items ?? []).filter((r) => selected.has(r.id))} categories={incomeCategories} onDone={() => { setSelected(new Set()); load(); }} />
       <Card>
         <AsyncSection
           resource={incomesRes}
@@ -161,8 +185,8 @@ export default function IncomesPage() {
         >
           {data => (<>
             <div className="ledger-summary"><div><span className="ledger-summary-label">הכנסות החודש</span><strong className="mono">{formatCurrency(data.monthTotal)}</strong></div><span className="text-muted">{data.monthCount} תנועות רשומות</span></div>
-            <TransactionFilters kind="incomes" options={INCOME_TYPES}/>
-            <p className="ledger-count" role="status">{data.filteredCount} תנועות בסינון{filtered && <> · <strong className="mono">{formatCurrency(data.filteredTotal)}</strong></>}</p>
+            <TransactionFilters kind="incomes" options={INCOME_TYPES} categories={incomeCategories.map(c => ({ value: c.id, label: c.name }))}/>
+            <PeriodSummary range={data.range} count={data.filteredCount} total={data.filteredTotal}/>
             <Table
               variant="ledger"
               columns={columns}
@@ -271,6 +295,7 @@ export default function IncomesPage() {
               value={form.type}
               onChange={(e) => setForm({ ...form, type: e.target.value })}
             />
+            <CategoryPicker type="income" categories={incomeCategories} value={form.categoryId ?? null} onChange={(categoryId) => setForm((f) => ({ ...f, categoryId }))} />
             <Input
               label="תיאור"
               value={form.description ?? ""}
@@ -287,6 +312,8 @@ export default function IncomesPage() {
           </div>
         </form>
       </Modal>
+
+      <SectionBoundary title="כל הכסף שנכנס לבנק"><IncomingMoneyPanel /></SectionBoundary>
 
       {confirm.dialog}
     </PageShell>

@@ -1,0 +1,60 @@
+/* Home command center. The grid itself (.bento, .bento-span-*, 12/6/1 columns) is the design system's;
+   this file only lays out what sits inside the tiles. */
+
+.command-center { gap: 28px; }
+.command-center .bento > * { min-width: 0; }
+.command-center .cc-span-full,
+.command-center .bento > .card[role="alert"] { grid-column: 1 / -1; }
+
+/* Hero */
+.cc-hero { display: grid; gap: 16px; }
+.cc-hero-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.cc-hero-month { margin: 4px 0 0; font-size: clamp(26px, 4vw, 40px); font-weight: 700; line-height: 1.15; color: var(--hero-ink, var(--text)); text-wrap: balance; }
+.cc-hero-today { margin: 4px 0 0; color: var(--hero-ink-muted, var(--text-muted)); font-size: 14px; }
+.cc-hero-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.cc-freshness { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--hero-ink-muted, var(--text-muted)); }
+.cc-freshness > li { min-width: 0; overflow-wrap: anywhere; }
+.cc-pending-chip { display: inline-block; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--warning, var(--primary)); color: var(--text); text-decoration: none; font-weight: 600; }
+.cc-pending-chip:hover { text-decoration: underline; }
+
+/* Tiles */
+.cc-tile { display: flex; flex-direction: column; gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+.cc-tile .tile-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 4px 12px; }
+.cc-tile .tile-kicker { display: block; }
+.cc-tile-title { margin: 2px 0 0; font-size: 17px; font-weight: 600; color: var(--text); text-wrap: balance; }
+.cc-tile p { margin-block: 4px; }
+.cc-kpis { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+.cc-chip-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cc-balances small, .cc-tile .timeline-when small, .cc-tile .timeline-body small { display: block; }
+
+/* Future: a dated list, never a total */
+.cc-future .timeline { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.cc-future .timeline-item { display: grid; grid-template-columns: minmax(84px, auto) minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--divider, var(--border)); }
+.cc-future .timeline-item:last-child { border-bottom: 0; }
+.cc-future .timeline-amount { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-weight: 600; }
+
+/* Next card debit */
+.cc-next-debit .stat-big { margin: 0; }
+.cc-debt > summary { cursor: pointer; color: var(--text-muted); font-size: 14px; padding-block: 4px; }
+
+/* Action center */
+.cc-actions { display: grid; gap: 16px 24px; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+.cc-queue { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cc-queue > li { padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--text) 4%, transparent); }
+.cc-notices { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+.cc-notices:empty { display: none; }
+.cc-notices .card, .cc-tile .achievements-panel { box-shadow: none; margin: 0; }
+.cc-tile .achievements-panel { border: 0; padding: 0; background: transparent; }
+
+/* Trend */
+.cc-chart-controls { display: flex; justify-content: flex-start; max-width: 100%; }
+.cc-chart { margin: 0; min-width: 0; }
+.cc-chart figcaption { margin-top: 8px; font-size: 13px; }
+
+@media (max-width: 640px) {
+  .command-center { gap: 20px; }
+  .cc-hero-actions { width: 100%; }
+  .cc-actions { grid-template-columns: 1fr; }
+  .cc-future .timeline-item { grid-template-columns: minmax(0, 1fr) auto; }
+  .cc-future .timeline-when { grid-column: 1 / -1; display: flex; gap: 8px; align-items: baseline; }
+}

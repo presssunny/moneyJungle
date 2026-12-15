@@ -1,6 +1,6 @@
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { BudgetItem } from "../../types/models";
-import { formatCurrency } from "../../utils/format";
+import { formatCompactCurrency, formatCurrency } from "../../utils/format";
 import { chartChrome, tooltipStyle } from "./chartTheme";
 
 /**
@@ -36,7 +36,7 @@ export function BudgetVsActualChart({ budgets }: { budgets: BudgetItem[] }) {
           <XAxis
             type="number"
             tick={{ fill: chrome.text, fontSize: 11, fontFamily: "Heebo" }}
-            tickFormatter={(v: number) => `₪${(v / 1000).toFixed(0)}K`}
+            tickFormatter={formatCompactCurrency}
             axisLine={false}
             tickLine={false}
             reversed

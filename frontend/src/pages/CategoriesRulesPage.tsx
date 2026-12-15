@@ -19,9 +19,15 @@ import {
   createRule,
   deleteCategory,
   deleteRule,
+  listAssignBatches,
   listCategories,
   listRules,
+  undoAssignBatch,
+  type AssignBatch,
 } from "../services/planning.service";
+import { toastApiError } from "../services/api";
+import { toast } from "../services/toast";
+import { formatDate } from "../utils/format";
 import type { Category, CategoryRule } from "../types/models";
 
 export default function CategoriesRulesPage() {
@@ -29,6 +35,8 @@ export default function CategoriesRulesPage() {
   // categories the user can still work with (IA §1.3).
   const categoriesRes = useAsync(() => listCategories(), [], "לא הצלחנו לטעון את הקטגוריות");
   const rulesRes = useAsync(() => listRules(), [], "לא הצלחנו לטעון את חוקי הסיווג");
+  // Category moves made from the ledgers (M7.5b): what each one did, and undo while it is still undoable.
+  const batchesRes = useAsync(() => listAssignBatches(), [], "לא הצלחנו לטעון את היסטוריית השיוכים");
   const confirm = useConfirm();
   const [catOpen, setCatOpen] = useState(false);
   const [ruleOpen, setRuleOpen] = useState(false);
@@ -124,6 +132,7 @@ export default function CategoriesRulesPage() {
         return category ? `${category.icon ?? ""} ${category.name}` : "—";
       },
     },
+    { key: "match", header: "התאמה", render: (row) => (row.matchType === "exact" ? "שם בית עסק זהה" : <span className="text-muted">מכיל את המילה</span>) },
     { key: "scope", header: "מקור", render: (row) => (row.userId === null ? <span className="text-muted">ברירת מחדל</span> : "שלי") },
     {
       key: "actions",
@@ -136,6 +145,26 @@ export default function CategoriesRulesPage() {
           </Button>
         ) : null,
     },
+  ];
+
+  const SCOPE_LABEL: Record<AssignBatch["scope"], string> = { selected: "רק הנבחרות", historical: "עבר", future: "נבחרות ועתיד", all: "עבר ועתיד" };
+  function askUndo(batch: AssignBatch) {
+    confirm.ask({ title: "ביטול שיוך", confirmLabel: "לבטל",
+      message: <>השיוך "{batch.summary}" יבוטל: הקטגוריות הקודמות יחזרו וכללים שנוצרו בו יוסרו. תנועות או כללים ששינית מאז יישארו כפי שהם.</> },
+    async () => {
+      try {
+        const res = await undoAssignBatch(batch.batchId);
+        toast.success(`בוטל: ${res.restored} תנועות שוחזרו${res.kept ? `, ${res.kept} נשארו כי השתנו מאז` : ""}${res.rulesKept ? `, ${res.rulesKept} כללים נשארו כי שונו` : ""}`);
+        batchesRes.reload();rulesRes.reload();
+      } catch (e) { toastApiError(e); }
+    });
+  }
+  const batchColumns: Column<AssignBatch>[] = [
+    { key: "at", header: "מתי", render: (b) => formatDate(b.at) },
+    { key: "summary", header: "מה שויך", render: (b) => <span dir="auto">{b.summary}</span> },
+    { key: "scope", header: "היקף", render: (b) => SCOPE_LABEL[b.scope] ?? b.scope },
+    { key: "status", header: "מצב", render: (b) => (b.status === "undone" ? <span className="text-muted">בוטל</span> : "בתוקף") },
+    { key: "act", header: "", align: "left", render: (b) => b.status === "applied" ? <Button size="sm" variant="outline" onClick={() => askUndo(b)}>ביטול</Button> : null },
   ];
 
   const cats = categoriesRes.data ?? [];
@@ -230,6 +259,13 @@ export default function CategoriesRulesPage() {
               emptyState={<EmptyState icon="🪄" title="אין חוקים" hint="הוסיפי חוק — למשל: כל עסקה עם 'שופרסל' תסווג לאוכל בסופר" />}
             />
           )}
+        </AsyncSection>
+      </Card>
+
+      <Card title="היסטוריית שיוך קטגוריות">
+        <AsyncSection resource={batchesRes} errorTitle="לא הצלחנו לטעון את היסטוריית השיוכים" skeleton={<SkeletonRows rows={3} label="טוען היסטוריה" />}>
+          {(rows) => <Table columns={batchColumns} rows={rows} rowKey={(b) => b.batchId}
+            emptyState={<EmptyState icon="🗂️" title="עוד לא שויכו קטגוריות" hint="שיוך מתוך דף התנועות יופיע כאן, עם אפשרות ביטול" />} />}
         </AsyncSection>
       </Card>
 

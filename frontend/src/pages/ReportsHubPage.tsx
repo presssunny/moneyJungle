@@ -14,7 +14,7 @@ import { useSearchParams } from "react-router-dom";
 
 /** Months that actually have activity — averaging over empty months would understate. */
 function activeMonths(trend: TrendRow[]): TrendRow[] {
-  return trend.filter((row) => row.incomeTotal > 0 || row.expenseTotal > 0);
+  return trend.filter((row) => row.recordedSpending != null);
 }
 
 /**
@@ -23,8 +23,12 @@ function activeMonths(trend: TrendRow[]): TrendRow[] {
  * a card on another tab (§1.1). All derive from the existing reports endpoints.
  */
 export default function ReportsHubPage() {
-  const [params] = useSearchParams();
   const { monthKey } = useMonth();
+  return <ReportsMonthHub key={monthKey} monthKey={monthKey} />;
+}
+
+function ReportsMonthHub({ monthKey }: { monthKey: string }) {
+  const [params] = useSearchParams();
   const trendRes = useAsync(() => getTrendReport(monthKey), [monthKey], "לא הצלחנו לטעון את הדוח");
   const reportRes = useAsync(() => getMonthlyReport(monthKey), [monthKey], "לא הצלחנו לטעון את הדוח");
 
@@ -50,15 +54,15 @@ export default function ReportsHubPage() {
         >
           {(data) => {
             const months = activeMonths(data);
-            const expenseSum = months.reduce((sum, row) => sum + row.expenseTotal, 0);
-            const incomeSum = months.reduce((sum, row) => sum + row.incomeTotal, 0);
-            const balanceSum = months.reduce((sum, row) => sum + row.balance, 0);
-            const priciest = months.reduce((max, row) => (row.expenseTotal > max.expenseTotal ? row : max), months[0]);
-            const savingsRate = incomeSum > 0 ? (balanceSum / incomeSum) * 100 : null;
+            const expenseSum = months.reduce((sum, row) => sum + (row.recordedSpending ?? 0), 0);
+            const incomeSum = months.reduce((sum, row) => sum + (row.recordedIncome ?? 0), 0);
+            const balanceSum = months.reduce((sum, row) => sum + (row.recordedBalance ?? 0), 0);
+            const priciest = months.reduce((max, row) => ((row.recordedSpending ?? 0) > (max.recordedSpending ?? 0) ? row : max), months[0]);
+            const savingsRate = incomeSum > 0 && months.every(row => row.recordedBalance != null) ? (balanceSum / incomeSum) * 100 : null;
             return (
               <>
                 <SummaryCard
-                  label="ממוצע הוצאה חודשית"
+                  label="ממוצע הוצאות רשומות"
                   value={formatCurrency(expenseSum / months.length)}
                   sub={`לפי ${months.length} חודשים עם נתונים`}
                 />
@@ -68,11 +72,11 @@ export default function ReportsHubPage() {
                   // No income on record means the rate is unknown, not 0% (§1.2).
                   certainty={savingsRate === null ? "unknown" : "measured"}
                   tone={savingsRate === null ? "default" : savingsRate >= 10 ? "success" : savingsRate >= 0 ? "warning" : "danger"}
-                  sub={savingsRate === null ? "אין הכנסות רשומות בטווח" : "מתוך ההכנסות בטווח"}
+                  sub={savingsRate === null ? "חסרים נתוני הכנסה או הוצאה בטווח" : "לפי ההכנסות וההוצאות הרשומות"}
                 />
                 <SummaryCard
-                  label="החודש היקר ביותר"
-                  value={formatCurrency(priciest.expenseTotal)}
+                  label="חודש עם ההוצאה הרשומה הגבוהה ביותר"
+                  value={formatCurrency(priciest.recordedSpending ?? null)}
                   sub={formatMonthKey(priciest.monthKey)}
                   tone="danger"
                 />
@@ -82,17 +86,13 @@ export default function ReportsHubPage() {
         </AsyncSection>
 
         <AsyncSection resource={reportRes} errorTitle="לא הצלחנו לטעון את הדוח" skeleton={<SkeletonCard />}>
-          {(data) => (
-            <SummaryCard
-              label="שינוי בהוצאות מול חודש קודם"
-              value={`${data.delta.expense > 0 ? "▲" : data.delta.expense < 0 ? "▼" : ""} ${formatCurrency(
-                Math.abs(data.delta.expense)
-              )}`}
-              // Falling expenses are the good direction, so the tone is inverted.
-              tone={data.delta.expense === 0 ? "default" : data.delta.expense < 0 ? "success" : "danger"}
-              sub={`מול ${formatMonthKey(data.previousMonthKey)}`}
-            />
-          )}
+          {(data) => {
+            const change = data.financial?.comparison.spendingDelta ?? null;
+            return <SummaryCard label="שינוי בהוצאות מול חודש קודם"
+              value={change === null ? "לא ידוע" : formatCurrency(change, { sign: true })}
+              certainty={change === null ? "unknown" : "measured"}
+              sub={change === null ? "אין כיסוי בר השוואה" : `מול ${formatMonthKey(data.previousMonthKey)}`} />;
+          }}
         </AsyncSection>
       </div>}
         tabs={[
