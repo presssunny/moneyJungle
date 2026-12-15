@@ -1,0 +1,12 @@
+# TEMPLATE — not enabled. Enable only after the recovery-key custody and off-site decisions are made.
+[Unit]
+Description=Daily Money Jungle backup at 02:30
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+# A run missed while the server was off starts at the next boot.
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

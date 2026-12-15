@@ -1,0 +1,25 @@
+# TEMPLATE — not enabled. Daily encrypted backup, then retention. See docs/backup-and-recovery.md.
+[Unit]
+Description=Money Jungle encrypted backup (database + documents)
+After=mariadb.service
+OnFailure=moneyjungle-backup-notify@%n.service
+
+[Service]
+Type=oneshot
+User=moneyjungle-backup
+Group=moneyjungle-backup
+# Exit 2 (PARTIAL: documents missing or altered) counts as a failure, so it notifies.
+ExecStart=/opt/moneyjungle/deploy/backup/mj-backup.sh --config /etc/moneyjungle/backup.conf
+# Retention runs only after a successful backup, as a DRY RUN (it lists, deletes nothing). Add --apply only after the
+# off-site copy is verified AND ALLOW_DESTRUCTIVE_RETENTION=yes is set in backup.conf (the script refuses otherwise).
+ExecStartPost=/opt/moneyjungle/deploy/backup/mj-backup-prune.sh --config /etc/moneyjungle/backup.conf
+Nice=10
+IOSchedulingClass=idle
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/var/lib/moneyjungle/documents
+ReadWritePaths=/var/backups/moneyjungle /var/lib/moneyjungle-backup
+TimeoutStartSec=2h

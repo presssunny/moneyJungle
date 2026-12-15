@@ -1,0 +1,10 @@
+# /etc/moneyjungle/backup-db.cnf — owner moneyjungle-backup, mode 600. Read with --defaults-file, so the password
+# never appears on a command line or in the process list.
+# A read-only account is enough for a consistent InnoDB dump:
+#   CREATE USER 'mj_backup'@'localhost' IDENTIFIED BY '...';
+#   GRANT SELECT, SHOW VIEW, TRIGGER, LOCK TABLES ON moneyjungle.* TO 'mj_backup'@'localhost';
+[client]
+user=mj_backup
+password=REPLACE_WITH_BACKUP_USER_PASSWORD
+host=127.0.0.1
+port=3306

@@ -11,6 +11,9 @@ EnvironmentFile=/etc/moneyjungle/backend.env
 ExecStart=/usr/bin/node /opt/moneyjungle/backend/dist/src/server.js
 Restart=on-failure
 RestartSec=5
+# M9.2: the API drains for up to SHUTDOWN_TIMEOUT_MS (65 s, longer than a 60 s financial transaction); 15 s margin.
+TimeoutStopSec=80
+# MemoryMax is deliberately absent until peak memory is measured on the target host (import + scrypt login).
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

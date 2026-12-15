@@ -1,0 +1,38 @@
+# /etc/moneyjungle/backup.conf — owner root or moneyjungle-backup, mode 600 or 640. Shell syntax, values only.
+# Read by deploy/backup/mj-*.sh. No secret belongs here: the DB password is in DB_DEFAULTS_FILE, and only the
+# PUBLIC half of the recovery key is on this host.
+
+# Published backups (one directory each). Must be on the same filesystem as nothing else critical; never inside
+# the document storage or the web root.
+BACKUP_ROOT=/var/backups/moneyjungle
+# Private scratch space for the plain-text dump while a backup runs (removed at the end). Needs ~3x the database
+# size plus the documents. Must not be a world-readable shared folder.
+WORK_PARENT=/var/lib/moneyjungle-backup/work
+
+# MariaDB client option file ([client] user/password/host/port) — see backup-db.cnf.example. Mode 600.
+DB_DEFAULTS_FILE=/etc/moneyjungle/backup-db.cnf
+DB_NAME=moneyjungle
+# The API's DOCUMENT_STORAGE_DIR (absolute).
+DOCUMENT_STORAGE_DIR=/var/lib/moneyjungle/documents
+
+# Recovery key: the public key file (armored) and its full primary fingerprint. The private key is kept OFFLINE,
+# never on this host and never next to the backups. PENDING: key custody decision.
+GPG_RECIPIENT_FILE=/etc/moneyjungle/backup-recipient.asc
+GPG_RECIPIENT_FINGERPRINT=REPLACE_WITH_40_HEX_FINGERPRINT
+
+# Retention (mj-backup-prune.sh): newest backup per day / ISO week / month, plus always the newest FULL backup.
+KEEP_DAILY=14
+KEEP_WEEKLY=8
+KEEP_MONTHLY=12
+# Retention never deletes until this is 'yes' — set it only after the off-site copy is in place and verified.
+ALLOW_DESTRUCTIVE_RETENTION=no
+
+# mj-backup-check.sh: alert when the newest backup is older than this (daily run + margin).
+MAX_AGE_HOURS=26
+
+# Optional executable run on failure with two arguments (event, message). Empty = journal only.
+NOTIFY_COMMAND=
+
+# Server binaries for the private snapshot instance used to verify each dump.
+MARIADBD=/usr/sbin/mariadbd
+MARIADB_INSTALL_DB=mariadb-install-db

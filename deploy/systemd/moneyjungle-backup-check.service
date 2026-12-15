@@ -1,0 +1,15 @@
+# TEMPLATE — not enabled. Stale/invalid/PARTIAL backup monitor.
+[Unit]
+Description=Money Jungle backup freshness check
+OnFailure=moneyjungle-backup-notify@%n.service
+
+[Service]
+Type=oneshot
+User=moneyjungle-backup
+Group=moneyjungle-backup
+ExecStart=/opt/moneyjungle/deploy/backup/mj-backup-check.sh --config /etc/moneyjungle/backup.conf
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/var/backups/moneyjungle

@@ -1,0 +1,10 @@
+# TEMPLATE — not enabled.
+[Unit]
+Description=Hourly Money Jungle backup freshness check
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target

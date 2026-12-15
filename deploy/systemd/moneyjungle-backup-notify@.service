@@ -1,0 +1,11 @@
+# TEMPLATE — not enabled. Started by OnFailure= of the backup units; %i is the failed unit's name.
+[Unit]
+Description=Money Jungle backup failure notification for %i
+
+[Service]
+Type=oneshot
+User=moneyjungle-backup
+Group=moneyjungle-backup
+ExecStart=/opt/moneyjungle/deploy/backup/mj-backup-notify.sh --config /etc/moneyjungle/backup.conf %i
+NoNewPrivileges=true
+PrivateTmp=true
