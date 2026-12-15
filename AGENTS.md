@@ -1,5 +1,7 @@
 # AGENTS.md — The Money Jungle (handoff for Codex)
 
+> **Latest state (2026-12-13): read `docs/handoff/HANDOFF-CODEX-2026-12-13.md` first.** It supersedes §5 below (the DB is no longer empty).
+
 Written 2026-09-26; updated after the plan completion batch (through commit `1c55be9`).
 Read this first, then `CLAUDE.md` (the project constitution, in Hebrew) — its rules are binding for you too.
 
