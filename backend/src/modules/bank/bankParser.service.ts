@@ -172,6 +172,8 @@ export interface BankMonthlyCondition {
 /** Everything the import flow needs to explain what happened, in Hebrew. */
 export interface BankIngestionReport {
   balanceMode?: "per_transaction" | "daily";
+  /** "reversed": the file listed rows newest-first and its own printed balances proved it (chronologicalByBalance). */
+  balanceOrder: "as_printed" | "reversed";
   parser: "excel" | "pdf-columns" | "pdf-text";
   parserLabel: string;
   rowsDetected: number;
@@ -381,7 +383,9 @@ export type ReconcileLineKind =
 // anchored on both surrounding characters instead — without the leading edge
 // "כאל" matches inside "מיכאל", without the trailing one "מקס" inside "מקסימום".
 const ISSUER_EDGE = "(?:^|[\\s\\-–־\"״'`(\\[])";
-const ISSUER_NAMES = "כאל|ויזה|ישראכרט|מאסטרקארד|לאומי\\s*קארד|מקס|אמריקן\\s*אקספרס|דיינרס";
+// Mastercard is a network, not a card company: any spelling of it (בנק הפועלים prints "מסטרקרד") marks a card
+// payment candidate, but cardCompanyOf never derives an issuer from it — without a card number it stays counted.
+const ISSUER_NAMES = "כאל|ויזה|ישראכרט|מא?סטרקא?רד|לאומי\\s*קארד|מקס|אמריקן\\s*אקספרס|דיינרס";
 const ISSUER_TAIL = "(?=$|[\\s\\-–־\"״'`)\\],.:]|\\d)";
 
 const CREDIT_CARD_PAYMENT_PATTERN = new RegExp(
@@ -840,12 +844,28 @@ const BALANCE_CHECK_REASON: Record<BankBalanceCheck, string> = {
  * Run the integrity check, score the review queue and assemble the ingestion
  * report. Single place — every parser path funnels through here.
  */
+/**
+ * Some exports (e.g. "תנועות בחשבון") list the newest row first. Rows are put in time order only when the printed
+ * balances prove it: the file order fails the balance check, the reversed order passes every printed balance, and the
+ * reversed dates never run backwards. Anything else stays as printed, and its mismatches still block the import.
+ * Each row keeps its own fields (raw.sourceRow included); only the sequence changes.
+ */
+function chronologicalByBalance(rows: ParsedBankRow[]): { rows: ParsedBankRow[]; reversed: boolean } {
+  const mismatchCount = (list: ParsedBankRow[]) => verifyRollingBalance(list.map((row) => ({ ...row }))).mismatches.length;
+  if (rows.length < 2 || mismatchCount(rows) === 0) return { rows, reversed: false };
+  const reversed = [...rows].reverse();
+  const datesRise = reversed.every((row, i) => i === 0 || reversed[i - 1]!.date.getTime() <= row.date.getTime());
+  if (!datesRise || mismatchCount(reversed) !== 0) return { rows, reversed: false };
+  return { rows: reversed, reversed: true };
+}
+
 function buildStatement(
   parser: BankIngestionReport["parser"],
   parserLabel: string,
-  rows: ParsedBankRow[],
+  printedRows: ParsedBankRow[],
   rejected: BankRowIssue[]
 ): ParsedBankStatement {
+  const { rows, reversed } = chronologicalByBalance(printedRows);
   const { openingBalance, closingBalance, mismatches } = verifyRollingBalance(rows);
 
   // Analysis order matters: account-level credits first (they clear a loanRef),
@@ -917,6 +937,7 @@ function buildStatement(
       rejected,
       review,
       balanceMismatches: mismatches,
+      balanceOrder: reversed ? "reversed" : "as_printed",
       openingBalance,
       closingBalance,
       coverageFrom: coverageFrom === null ? null : dayKey(coverageFrom),
@@ -958,12 +979,14 @@ export function parseBankStatement(buffer: Buffer): ParsedBankStatement {
 
   const parsed: ParsedBankRow[] = [];
   const rejected: BankRowIssue[] = [];
+  let dailyLayout = false;
   for (const sheetName of workbook.SheetNames) {
     const sheet = workbook.Sheets[sheetName];
     if (!sheet) continue;
     const rows = XLSX.utils.sheet_to_json<Cell[]>(sheet, { header: 1, defval: null });
     const header = findHeaderRow(rows);
     if (!header) continue;
+    dailyLayout ||= isDailyBalanceSheet(rows, header.rowIndex);
     const cols = header.columns;
 
     for (let i = header.rowIndex + 1; i < rows.length; i += 1) {
@@ -1022,9 +1045,10 @@ export function parseBankStatement(buffer: Buffer): ParsedBankStatement {
           balance,
           confidence,
           balanceCheck: "unverified",
-          raw: Object.fromEntries(
-            row.map((cell, c) => [String(c), cell instanceof Date ? cell.toISOString() : cell])
-          ),
+          raw: {
+            ...Object.fromEntries(row.map((cell, c) => [String(c), cell instanceof Date ? cell.toISOString() : cell])),
+            sourceRow: i + 1, // the sheet row as the bank printed it, kept whatever order the rows are read in
+          },
         })
       );
     }
@@ -1035,7 +1059,17 @@ export function parseBankStatement(buffer: Buffer): ParsedBankStatement {
       "לא נמצאו תנועות בקובץ (נדרשות עמודות: תאריך, ותנועה עם חובה/זכות או סכום)"
     );
   }
-  return buildStatement("excel", "קורא אקסל (עמודות חובה/זכות)", parsed, rejected);
+  const daily = dailyLayout && normalizeDailyBalances(parsed);
+  const statement = buildStatement("excel", "קורא אקסל (עמודות חובה/זכות)", parsed, rejected);
+  if (daily) statement.report.balanceMode = "daily";
+  return statement;
+}
+
+/** FIBI's Excel "תנועות בחשבון": the title above a header with a bare "יתרה" column and a "סוג פעולה" column. */
+function isDailyBalanceSheet(rows: Cell[][], headerIndex: number): boolean {
+  const header = (rows[headerIndex] ?? []).map(cell => String(cell ?? "").trim());
+  return rows.slice(0, headerIndex).some(row => row.some(cell => String(cell ?? "").includes("תנועות בחשבון")))
+    && header.includes("יתרה") && header.includes("סוג פעולה");
 }
 
 // PDF statement parsing
@@ -1461,27 +1495,33 @@ function parseBankStatementPdfByColumns(items: TextItem[], requireColumns = fals
   return statement;
 }
 
+/**
+ * FIBI "תנועות בחשבון" exports (PDF and Excel) print the balance on the last row of a posting day and 0 on the rows
+ * before it. A printed 0 is read as "no balance" only when all of this holds:
+ *  - every row carries a printed figure and the statement as printed fails the balance check;
+ *  - some 0 sits before another row of the same date: the placeholder pattern itself;
+ *  - with the zeros blank, every remaining printed balance reconciles (at least three), the last row included;
+ *  - a 0 that the reconciled running balance actually reaches stays as printed: a genuine zero, checked like any other.
+ * Order, dates and amounts are untouched. A date may step back (a value-dated row): the balances prove the posting
+ * order, so no date rule applies. Anything short of full proof leaves the zeros, and the mismatches block the import.
+ */
 function normalizeDailyBalances(rows: ParsedBankRow[]): boolean {
-  // This export uses zero placeholders before the daily close. Other layouts
-  // retain every printed zero, as does any statement that already reconciles.
+  if (rows.some(row => row.balance === null)) return false;
   if (!verifyRollingBalance(rows.map(row => ({ ...row }))).mismatches.length) return false;
+  if (!rows.some((row, i) => row.balance === 0 && rows[i + 1]?.date.getTime() === row.date.getTime())) return false;
 
-  const intermediate = new Set<number>();
-  let closes = 0;
-  for (let i = 0; i < rows.length; i += 1) {
-    const row = rows[i]!;
-    const next = rows[i + 1];
-    if (row.balance === null || (next && next.date.getTime() < row.date.getTime())) return false;
-    if (next && next.date.getTime() === row.date.getTime()) {
-      if (row.balance !== 0) return false;
-      intermediate.add(i);
-    } else closes += 1;
-  }
-  // Two independently checked day-to-day segments are needed after the seed.
-  if (closes < 3 || intermediate.size === 0) return false;
-  const candidate = rows.map((row, index) => ({ ...row, balance: intermediate.has(index) ? null : row.balance }));
+  const blank = verifyRollingBalance(rows.map(row => ({ ...row, balance: row.balance === 0 ? null : row.balance })));
+  if (blank.mismatches.length || blank.openingBalance === null) return false;
+  const placeholders = new Set<number>();
+  let running = blank.openingBalance;
+  rows.forEach((row, i) => {
+    running = round2(running + signedOf(row));
+    if (row.balance === 0 && Math.abs(running) > BALANCE_EPSILON) placeholders.add(i);
+  });
+  const candidate = rows.map((row, i) => ({ ...row, balance: placeholders.has(i) ? null : row.balance }));
+  if (placeholders.has(rows.length - 1) || candidate.filter(row => row.balance !== null).length < 3) return false;
   if (verifyRollingBalance(candidate).mismatches.length) return false;
-  for (const index of intermediate) rows[index]!.balance = null;
+  for (const i of placeholders) rows[i]!.balance = null;
   return true;
 }
 

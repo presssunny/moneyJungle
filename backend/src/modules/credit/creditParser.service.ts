@@ -3,7 +3,17 @@ import { ApiError } from "../../utils/ApiError";
 import { round2 } from "../../utils/money.utils";
 import { parseCellDate } from "../../utils/sheetDates";
 
-export type CreditTransactionType = "regular" | "standing_order" | "credit" | "refund" | "financing";
+export type CreditTransactionType = "regular" | "standing_order" | "credit" | "refund" | "financing" | "loan_proceeds" | "loan_repayment";
+
+/** Not spending: revolving credit, and a card loan's proceeds and repayments once she confirmed the loan (AGENTS.md §2). */
+export const NON_SPENDING_TYPES = ["financing", "loan_proceeds", "loan_repayment"] as const;
+/**
+ * Not a charge on the card bill: revolving credit sits outside the statement total, and no source says
+ * where a loan's proceeds were paid. A dated loan repayment is charged like any purchase, so it stays.
+ */
+export const NOT_CHARGED_TYPES = ["financing", "loan_proceeds"] as const;
+export const isSpendingType = (type: string) => !(NON_SPENDING_TYPES as readonly string[]).includes(type);
+export const isChargedType = (type: string) => !(NOT_CHARGED_TYPES as readonly string[]).includes(type);
 
 export interface ParsedCreditRow {
   transactionDate: Date;
@@ -15,7 +25,47 @@ export interface ParsedCreditRow {
   /** Which payment of paymentCount this row is, when the statement says ("תשלום 3 מתוך 12"). */
   installmentNumber: number | null;
   transactionType: CreditTransactionType;
+  /** The statement's own "סוג עסקה" and "הערות" cells, as written (absent for rows not read from a file). */
+  sourceType?: string;
+  sourceNote?: string;
+  /** The statement's own "כרטיס" cell ("ויזה 2349") when one file covers several cards; its last four digits. */
+  cardLabel?: string;
+  cardLastFour?: string | null;
   raw: Record<string, unknown>;
+}
+
+/** The card column: "כרטיס" or "4 ספרות אחרונות" — never "מזהה כרטיס בארנק דיגיטלי", a wallet token, not the card. */
+const CARD_HEADER = /^(?:מספר\s*)?כרטיס$|^4\s*ספרות/;
+
+export interface CardLoans { proceeds: number[]; repayments: number[]; amount: number }
+
+/**
+ * A card company's loan outside the credit line: one credit paid at once ("זיכוי" / "החזר מיידי") and
+ * a series of credit instalments ("תשלומי קרדיט", more than one payment) under the same business.
+ * Both statement columns must say so on both sides — never the name or the sign alone; anything less is left as it is.
+ */
+export function findCardLoans(rows: ParsedCreditRow[]): CardLoans {
+  const isProceeds = (r: ParsedCreditRow) => r.amount < 0 && (r.sourceType ?? "").includes("זיכוי") && (r.sourceNote ?? "").includes("החזר מיידי");
+  const isRepayment = (r: ParsedCreditRow) => r.amount > 0 && r.paymentCount > 1 && (r.sourceType ?? "").includes("קרדיט") && /תשלומי\s*קרדיט|תשלום\s*\d+\s*מתוך/.test(r.sourceNote ?? "");
+  const out: CardLoans = { proceeds: [], repayments: [], amount: 0 };
+  const names = new Set(rows.filter(isProceeds).map((r) => r.businessName));
+  for (const name of names) {
+    const repayments = rows.flatMap((r, i) => (r.businessName === name && isRepayment(r) ? [i] : []));
+    if (!repayments.length) continue;
+    const proceeds = rows.flatMap((r, i) => (r.businessName === name && isProceeds(r) ? [i] : []));
+    out.proceeds.push(...proceeds);out.repayments.push(...repayments);
+    out.amount = round2(out.amount - proceeds.reduce((sum, i) => sum + rows[i].amount, 0));
+  }
+  out.proceeds.sort((a, b) => a - b);out.repayments.sort((a, b) => a - b);
+  return out;
+}
+
+/** Her answer decides: "financing" moves the loan's rows out of spending; anything else keeps every type. */
+export function applyCardLoanAnswer(rows: ParsedCreditRow[], answer: "financing" | "spending" | undefined): ParsedCreditRow[] {
+  if (answer !== "financing") return rows;
+  const loans = findCardLoans(rows);
+  return rows.map((r, i) => loans.proceeds.includes(i) ? { ...r, transactionType: "loan_proceeds" }
+    : loans.repayments.includes(i) ? { ...r, transactionType: "loan_repayment" } : r);
 }
 
 type Role = "date" | "business" | "amount" | "payments" | "charge" | "type" | "notes";
@@ -128,6 +178,7 @@ function parseSheet(rows: Cell[][]): ParsedCreditRow[] {
   if (!header) return [];
 
   const parsed: ParsedCreditRow[] = [];
+  const cardColumn = (rows[header.rowIndex] ?? []).findIndex((cell) => CARD_HEADER.test(String(cell ?? "").replace(/\s+/g, " ").trim()));
   for (let rowIndex = header.rowIndex + 1; rowIndex < rows.length; rowIndex += 1) {
     const row = rows[rowIndex];
     if (!row || row.every((cell) => cell === null || String(cell).trim() === "")) continue;
@@ -143,6 +194,7 @@ function parseSheet(rows: Cell[][]): ParsedCreditRow[] {
     const payments = header.columns.payments !== undefined ? parseCellPayments(row[header.columns.payments])
       : header.columns.notes !== undefined ? paymentsFromNote(row[header.columns.notes]) : { count: 1, installment: null };
     const typeText = header.columns.type !== undefined ? String(row[header.columns.type] ?? "") : "";
+    const noteText = header.columns.notes !== undefined ? String(row[header.columns.notes] ?? "") : "";
 
     parsed.push({
       transactionDate,
@@ -153,6 +205,12 @@ function parseSheet(rows: Cell[][]): ParsedCreditRow[] {
       paymentCount: payments.count,
       installmentNumber: payments.installment,
       transactionType: normalizeType(typeText, amount, businessName),
+      sourceType: typeText.trim(),
+      sourceNote: noteText.trim(),
+      ...(cardColumn === -1 ? {} : (() => {
+        const label = String(row[cardColumn] ?? "").replace(/\s+/g, " ").trim();
+        return { cardLabel: label, cardLastFour: label.match(/(\d{4})(?!.*\d)/)?.[1] ?? null };
+      })()),
       raw: Object.fromEntries(row.map((cell, i) => [String(i), cell instanceof Date ? cell.toISOString() : cell])),
     });
   }

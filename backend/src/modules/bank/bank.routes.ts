@@ -6,9 +6,12 @@ import { ApiError } from "../../utils/ApiError";
 import { asyncHandler } from "../../utils/asyncHandler";
 import { IdParam, idParamSchema, validatedBody, validatedParams } from "../../utils/validation.utils";
 import { accountBalanceService } from "./accountBalance.service";
+import { cardChargeReport } from "./cardChargeReport.service";
 import { stageLegacyImport } from "../imports/legacyImportAdapter";
 import { bankService } from "./bank.service";
 import { reconciliationService } from "./reconciliation.service";
+import { classifySchema, incomeClassification, overviewQuery, revertSchema } from "./incomeClassification.service";
+import { cashAllocateSchema, cashUnallocateSchema, outgoingClassification, outgoingClassifySchema, outgoingOverviewQuery, outgoingRevertSchema } from "./outgoingClassification.service";
 import {
   CreateBankAccountBody,
   CreateBankTransactionBody,
@@ -29,6 +32,14 @@ import {
 export const bankRoutes = Router();
 
 bankRoutes.use(gateAuth);
+
+/** Read-only: un-itemized bank card charges beside the itemized card charges of the same days (possible double count). */
+bankRoutes.get(
+  "/card-charge-report",
+  asyncHandler(async (req: Request, res: Response) => {
+    res.json(await cardChargeReport(req.userId!));
+  })
+);
 
 bankRoutes.get(
   "/accounts",
@@ -139,6 +150,45 @@ bankRoutes.delete(
     res.json({ ok: true });
   })
 );
+
+// ---------- Incoming money (M6): every deposit, what it counts as, and her explicit decisions ----------
+
+bankRoutes.get(
+  "/incoming",
+  asyncHandler(async (req: Request, res: Response) => {
+    res.json(await incomeClassification.overview(req.userId!, overviewQuery.parse(req.query)));
+  })
+);
+/** Nothing is classified without `confirm: true`; each decision keeps its history and can be reverted. */
+bankRoutes.post(
+  "/incoming/classify",
+  validate({ body: classifySchema }),
+  asyncHandler(async (req: Request, res: Response) => {
+    res.json(await incomeClassification.classify(req.userId!, req.body));
+  })
+);
+bankRoutes.post(
+  "/incoming/revert",
+  validate({ body: revertSchema }),
+  asyncHandler(async (req: Request, res: Response) => {
+    res.json(await incomeClassification.revert(req.userId!, req.body));
+  })
+);
+
+// ---------- Outgoing money (M7.3): every withdrawal, what it counts as, her decisions and cash associations ----------
+
+bankRoutes.get(
+  "/outgoing",
+  asyncHandler(async (req: Request, res: Response) => {
+    res.json(await outgoingClassification.overview(req.userId!, outgoingOverviewQuery.parse(req.query)));
+  })
+);
+const outgoingPost = (path: string, schema: Parameters<typeof validate>[0]["body"], run: (userId: number, body: unknown) => Promise<unknown>) =>
+  bankRoutes.post(path, validate({ body: schema }), asyncHandler(async (req: Request, res: Response) => { res.json(await run(req.userId!, req.body)); }));
+outgoingPost("/outgoing/classify", outgoingClassifySchema, (u, b) => outgoingClassification.classify(u, b));
+outgoingPost("/outgoing/revert", outgoingRevertSchema, (u, b) => outgoingClassification.revert(u, b));
+outgoingPost("/outgoing/cash-allocate", cashAllocateSchema, (u, b) => outgoingClassification.allocateCash(u, b));
+outgoingPost("/outgoing/cash-unallocate", cashUnallocateSchema, (u, b) => outgoingClassification.unallocateCash(u, b));
 
 // ---------- Reconciliation: surface imported bank rows into the right tabs ----------
 

@@ -4,9 +4,13 @@ import { Prisma } from "../../../generated/prisma/client";
 import { ApiError } from "../../utils/ApiError";
 import { decimalToNumber, round2 } from "../../utils/money.utils";
 import { reconciliationService } from "../bank/reconciliation.service";
+import { withSettlementGuard } from "../cardSettlement/settlementGuard.service";
+import { extractOrNull, recordImportIdentifiers } from "../cardSettlement/cardIdentity.service";
+import { settlementStoreReady } from "../cardSettlement/settlementGuard.service";
 import { buildRuleCategorizer } from "../categories/categorization.service";
+import { markManualEdit } from "../categories/assignment.service";
 import { hashFile } from "../imports/statementDetector.service";
-import { ParsedCreditRow, parseCreditFile } from "./creditParser.service";
+import { isSpendingType, NON_SPENDING_TYPES, ParsedCreditRow, parseCreditFile } from "./creditParser.service";
 
 /**
  * The date an expense is attributed to = when the purchase was actually made
@@ -21,7 +25,7 @@ function attributionDateOf(row: ParsedCreditRow): Date {
 /** Label the import by the purchase month that holds the most real-spend transactions. */
 function inferImportMonth(rows: ParsedCreditRow[]): { month: number; year: number } {
   const counts = new Map<string, number>();
-  const spendRows = rows.filter((r) => r.transactionType !== "financing");
+  const spendRows = rows.filter((r) => isSpendingType(r.transactionType));
   for (const row of spendRows.length > 0 ? spendRows : rows) {
     const d = attributionDateOf(row);
     const key = `${d.getUTCFullYear()}-${d.getUTCMonth() + 1}`;
@@ -38,7 +42,7 @@ function monthlyBreakdown(
 ): Array<{ monthKey: string; count: number; total: number }> {
   const map = new Map<string, { count: number; total: number }>();
   for (const tx of transactions) {
-    if (tx.transactionType === "financing") continue; // exclude revolving-credit movements
+    if (!isSpendingType(tx.transactionType)) continue; // revolving credit and a confirmed card loan are not spending
     const key = `${tx.billingDate.getUTCFullYear()}-${String(tx.billingDate.getUTCMonth() + 1).padStart(2, "0")}`;
     const entry = map.get(key) ?? { count: 0, total: 0 };
     entry.count += 1;
@@ -95,6 +99,9 @@ export const creditService = {
       ...creditImport,
       totalAmount: decimalToNumber(creditImport.totalAmount),
       transactions,
+      // The span of purchase months the file holds (rows are ordered by billingDate desc) — same fields as listImports.
+      firstBillingDate: transactions.at(-1)?.billingDate ?? null,
+      lastBillingDate: transactions[0]?.billingDate ?? null,
       // Per-month breakdown so a multi-month statement reads as multiple months
       monthlyBreakdown: monthlyBreakdown(transactions),
     };
@@ -104,12 +111,22 @@ export const creditService = {
     userId: number,
     fileName: string,
     buffer: Buffer,
-    override?: { importMonth?: number; importYear?: number; cardId?: number; staged?: ParsedCreditRow[] }
+    override?: { importMonth?: number; importYear?: number; cardId?: number; staged?: ParsedCreditRow[]; cardMap?: Record<string, number> }
   ) {
     if (override?.cardId !== undefined && !await prisma.creditCard.findFirst({ where: { id: override.cardId, userId } })) {
       throw ApiError.notFound("הכרטיס לא נמצא");
     }
+    // A statement of several cards: every row goes to the card its own "כרטיס" cell names, each one hers.
+    const mapped = Object.values(override?.cardMap ?? {});
+    if (mapped.length && await prisma.creditCard.count({ where: { userId, id: { in: mapped } } }) !== new Set(mapped).size) throw ApiError.notFound("הכרטיס לא נמצא");
     const parsedRows = override?.staged ?? parseCreditFile(buffer);
+    const cardOf = (row: ParsedCreditRow): number | null => {
+      if (!mapped.length) return override?.cardId ?? null;
+      const id = row.cardLastFour ? override!.cardMap![row.cardLastFour] : undefined;
+      if (id === undefined) throw ApiError.badRequest(`לעסקה "${row.businessName}" (${row.cardLabel || "בלי כרטיס"}) לא שויך כרטיס. לא נוסף דבר.`);
+      return id;
+    };
+    parsedRows.forEach(cardOf);
     const fileHash = hashFile(buffer);
 
     // Same bytes, any file name: this exact statement was already taken in.
@@ -127,7 +144,7 @@ export const creditService = {
     // is on the statement's own identifying fields — a card re-issues the same
     // business/amount pair often, so the date must take part.
     const existing = await prisma.creditTransaction.findMany({
-      where: { userId, ...(override?.cardId !== undefined ? { OR: [{ cardId: override.cardId }, { cardId: null }] } : {}) },
+      where: { userId, ...(mapped.length ? { OR: [{ cardId: { in: mapped } }, { cardId: null }] } : override?.cardId !== undefined ? { OR: [{ cardId: override.cardId }, { cardId: null }] } : {}) },
       select: { transactionDate: true, businessName: true, amount: true, paymentCount: true, installmentNumber: true, cardId: true },
     });
     const keyOf = (date: Date, business: string, amount: number, payments: number, installment: number | null) =>
@@ -138,16 +155,19 @@ export const creditService = {
         throw ApiError.badRequest("נמצאו עסקאות זהות שעדיין לא משויכות לכרטיס. שייכו קודם את העסקאות או הדוח הקודם לכרטיס הנכון, ואז העלו שוב — כדי למנוע ספירה כפולה או השמטה.");
       }
     }
-    const remaining = new Map<string, number>();
+    // Each stored occurrence is used up once, and only by a row of its own card (or a stored row with no card yet):
+    // the same purchase on two cards is two purchases.
+    const remaining = new Map<string, Array<number | null>>();
     for (const t of existing) {
       const key = keyOf(t.transactionDate, t.businessName, Number(t.amount), t.paymentCount, t.installmentNumber);
-      remaining.set(key, (remaining.get(key) ?? 0) + 1);
+      remaining.set(key, [...(remaining.get(key) ?? []), t.cardId]);
     }
     const rows = override?.staged ?? parsedRows.filter(row => {
-      const key = keyOf(row.transactionDate, row.businessName, row.amount, row.paymentCount, row.installmentNumber);
-      const count = remaining.get(key) ?? 0;
-      if (!count) return true;
-      remaining.set(key, count - 1); return false;
+      const pool = remaining.get(keyOf(row.transactionDate, row.businessName, row.amount, row.paymentCount, row.installmentNumber)) ?? [];
+      const card = cardOf(row);
+      const at = pool.indexOf(card) >= 0 ? pool.indexOf(card) : pool.findIndex((c) => c === null || card === null);
+      if (at < 0) return true;
+      pool.splice(at, 1); return false;
     });
     const skippedDuplicates = parsedRows.length - rows.length;
 
@@ -171,8 +191,10 @@ export const creditService = {
     const categorize = await buildRuleCategorizer(userId);
     // The displayed statement total is real spend — revolving-credit financing excluded
     const totalAmount = round2(
-      rows.filter((row) => row.transactionType !== "financing").reduce((sum, row) => sum + row.amount, 0)
+      rows.filter((row) => isSpendingType(row.transactionType)).reduce((sum, row) => sum + row.amount, 0)
     );
+    // Read beside the parser, from the same bytes; it never changes a parsed row (C2).
+    const identifiers = settlementStoreReady ? extractOrNull(buffer) : [];
 
 
     const created = await prisma.$transaction(async (tx) => {
@@ -191,7 +213,7 @@ export const creditService = {
       await tx.creditTransaction.createMany({
         data: rows.map((row) => ({
           creditImportId: creditImport.id,
-          cardId: override?.cardId ?? null,
+          cardId: cardOf(row),
           userId,
           transactionDate: row.transactionDate,
           chargeDate: row.chargeDate,
@@ -205,6 +227,11 @@ export const creditService = {
           rawData: row.raw as Prisma.InputJsonValue,
         })),
       });
+      // C2: which card the file says it is — suggestions only, with the card each row was assigned to. A title
+      // names a card only when the whole file went to one card; otherwise it stays without a card.
+      const single = mapped.length ? (new Set(mapped).size === 1 ? mapped[0]! : null) : override?.cardId ?? null;
+      await recordImportIdentifiers(tx, userId, creditImport.id, identifiers, (physical) =>
+        physical === null ? single : mapped.length ? override?.cardMap?.[physical] ?? null : override?.cardId ?? null);
       return creditImport;
     });
     const detail = await this.getImport(userId, created.id);
@@ -235,7 +262,8 @@ export const creditService = {
   async removeImport(userId: number, id: number) {
     const creditImport = await prisma.creditImport.findFirst({ where: { id, userId } });
     if (!creditImport) throw ApiError.notFound("הייבוא לא נמצא");
-    await prisma.creditImport.delete({ where: { id } }); // cascades to transactions
+    // Cascades to its transactions; a match whose cycle or explanation used them goes stale with it (C2).
+    await withSettlementGuard(userId, "credit_import_deleted", (db) => db.creditImport.delete({ where: { id } }));
     await invalidateImportSessions(userId,{creditImportId:id});
     // The mirror case: without this file, its card is no longer itemized anywhere,
     // so the bank settlements it silenced have to become visible spend again.
@@ -249,7 +277,7 @@ export const creditService = {
   async recategorize(userId: number) {
     const categorize = await buildRuleCategorizer(userId);
     const pending = await prisma.creditTransaction.findMany({
-      where: { userId, categoryId: null, transactionType: { not: "financing" } },
+      where: { userId, categoryId: null, transactionType: { notIn: [...NON_SPENDING_TYPES] } },
       select: { id: true, businessName: true },
     });
     let updated = 0;
@@ -277,6 +305,8 @@ export const creditService = {
       data: { categoryId },
       include: { category: true },
     });
+    // Her own choice: no rule or later pass replaces it (M7.5b).
+    await markManualEdit(userId, { creditId: id }, categoryId);
     return { ...updated, amount: decimalToNumber(updated.amount) };
   },
 };

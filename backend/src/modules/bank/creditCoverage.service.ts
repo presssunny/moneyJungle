@@ -1,6 +1,7 @@
 import { prisma } from "../../config/database";
 import { decimalToNumber, round2 } from "../../utils/money.utils";
 import { cardCompanyOf, creditCardRefOf, type CardCompany } from "./bankParser.service";
+import { isChargedType } from "../credit/creditParser.service";
 
 /**
  * Is a card settlement already itemized in the credit module? It cuts both ways:
@@ -27,7 +28,7 @@ function monthKeyOf(date: Date): string {
  * position differs per issuer export, so every raw value is scanned instead of
  * trusting an index.
  */
-function cardLabelOf(raw: unknown): string | null {
+export function cardLabelOf(raw: unknown): string | null {
   if (raw === null || typeof raw !== "object") return null;
   for (const value of Object.values(raw as Record<string, unknown>)) {
     if (typeof value !== "string") continue;
@@ -107,8 +108,8 @@ export async function buildCreditCoverage(userId: number): Promise<CreditCoverag
     }
     if (row.chargeDate) facts.chargeDays.push(dayKey(row.chargeDate));
     facts.billingMonths.add(monthKeyOf(row.billingDate));
-    // Financing lines are internal card movements, excluded from every total.
-    if (row.transactionType !== "financing") {
+    // What the card actually charges: revolving credit and loan proceeds are not on the bill (isChargedType).
+    if (isChargedType(row.transactionType)) {
       facts.itemizedTotal = round2(facts.itemizedTotal + decimalToNumber(row.amount));
     }
     facts.rows += 1;

@@ -18,18 +18,18 @@ const DAY_MS = 86_400_000;
 const ms = (day: string) => Date.parse(`${day}T00:00:00.000Z`);
 const day = (time: number) => new Date(time).toISOString().slice(0, 10);
 
-function merged(ranges: StatementRange[]): Array<[number, number]> {
+function merged(ranges: StatementRange[], edgeSlackDays: number): Array<[number, number]> {
   const sorted = ranges.map((r): [number, number] => [ms(r.from), ms(r.to)]).sort((a, b) => a[0] - b[0]);
   const out: Array<[number, number]> = [];
   for (const [from, to] of sorted) {
     const last = out.at(-1);
-    if (last && from <= last[1] + (EDGE_SLACK_DAYS + 1) * DAY_MS) last[1] = Math.max(last[1], to);
+    if (last && from <= last[1] + (edgeSlackDays + 1) * DAY_MS) last[1] = Math.max(last[1], to);
     else out.push([from, to]);
   }
   return out;
 }
 
-export function monthCoverageFrom(ranges: StatementRange[], monthKey: string, today: string): MonthCoverage {
+export function monthCoverageFrom(ranges: StatementRange[], monthKey: string, today: string, edgeSlackDays = EDGE_SLACK_DAYS): MonthCoverage {
   const [year, month] = monthKey.split("-").map(Number);
   const start = Date.UTC(year!, month! - 1, 1);
   const end = Date.UTC(year!, month!, 0);
@@ -42,14 +42,14 @@ export function monthCoverageFrom(ranges: StatementRange[], monthKey: string, to
   // The current month is covered up to where EVERY account is continuous from day 1; a past one up to its last row.
   let to = current ? Infinity : -Infinity;
   for (const accountId of accounts) {
-    const segments = merged(ranges.filter((r) => r.accountId === accountId));
+    const segments = merged(ranges.filter((r) => r.accountId === accountId), edgeSlackDays);
     // An account whose statements reach past the month on both sides "touches" it, even through a gap.
     if (segments.at(-1)![1] < start || segments[0]![0] > end) continue;
     touched = true;
     const inMonth = segments.filter(([a, b]) => b >= start && a <= end);
     if (!inMonth.length) { full = false; continue; }
-    const fromStart = inMonth.find(([a]) => a <= start + EDGE_SLACK_DAYS * DAY_MS);
-    if (!fromStart || (!current && fromStart[1] < end - EDGE_SLACK_DAYS * DAY_MS)) full = false;
+    const fromStart = inMonth.find(([a]) => a <= start + edgeSlackDays * DAY_MS);
+    if (!fromStart || (!current && fromStart[1] < end - edgeSlackDays * DAY_MS)) full = false;
     from = Math.min(from, Math.max(start, inMonth[0]![0]));
     if (!current) to = Math.max(to, inMonth.at(-1)![1]);
     else if (fromStart) to = Math.min(to, fromStart[1]);

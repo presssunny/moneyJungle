@@ -10,6 +10,9 @@ import {
   RESOLUTION_LABELS,
 } from "./bankResolution";
 import { buildCreditCoverage } from "./creditCoverage.service";
+import { heldBankRowIds, invalidateBrokenSettlements, withSettlementGuard } from "../cardSettlement/settlementGuard.service";
+import { loadDepositDecisions, suggestDeposit, type DepositDecision } from "./incomeRules";
+import { loadCashAllocations, loadWithdrawalDecisions, suggestWithdrawal, WITHDRAWAL_LABELS, type WithdrawalClass } from "./outgoingRules";
 
 /**
  * Bank reconciliation. Rows are never copied into incomes/loans/expenses — that
@@ -250,6 +253,8 @@ export interface ResolveResult {
   /** Rows whose resolution/records changed in this pass. */
   changed: number;
   income: { count: number; total: number };
+  incomeReview: { count: number; total: number };
+  reimbursement: { count: number; total: number };
   spend: { count: number; total: number };
   financingCharged: { count: number; total: number };
   financingCredited: { count: number; total: number };
@@ -260,6 +265,9 @@ export interface ResolveResult {
   cardUnitemized: { count: number; total: number };
   internalTransfer: { count: number; total: number };
   manualExcluded: { count: number; total: number };
+  /** Money out whose purpose she has not decided yet (M7.3) — not spending until she does. */
+  outgoingReview: { count: number; total: number };
+  savings: { count: number; total: number };
   /** Must be 0: a row the resolver could not give a meaning to. */
   unresolved: { count: number; total: number };
 }
@@ -278,12 +286,18 @@ const emptyResolveResult = (): ResolveResult => ({
   cardSettled: emptyBucket(),
   cardUnitemized: emptyBucket(),
   internalTransfer: emptyBucket(),
+  incomeReview: emptyBucket(),
+  reimbursement: emptyBucket(),
   manualExcluded: emptyBucket(),
+  outgoingReview: emptyBucket(),
+  savings: emptyBucket(),
   unresolved: emptyBucket(),
 });
 
 const RESULT_BUCKET: Record<BankResolution, keyof Omit<ResolveResult, "changed">> = {
   income: "income",
+  income_review: "incomeReview",
+  reimbursement: "reimbursement",
   expense: "spend",
   financing_charge: "financingCharged",
   financing_credit: "financingCredited",
@@ -294,6 +308,11 @@ const RESULT_BUCKET: Record<BankResolution, keyof Omit<ResolveResult, "changed">
   credit_card_unitemized: "cardUnitemized",
   internal_transfer: "internalTransfer",
   manual_excluded: "manualExcluded",
+  outgoing_review: "outgoingReview",
+  cash_withdrawal: "spend",
+  transfer_out: "spend",
+  gift: "spend",
+  savings_deposit: "savings",
 };
 
 /** The record a resolution needs in another table, if any. */
@@ -301,12 +320,16 @@ type TargetRecord = "income" | "expense" | "none";
 
 interface ResolutionTarget {
   resolution: BankResolution;
-  status: "done" | "excluded";
+  status: "done" | "excluded" | "pending";
   note: string;
   record: TargetRecord;
+  /** Income only: the kind she chose; an automatic income keeps the type it was given. */
+  incomeType?: string;
   /** Expense only: which category, and whether the amount is negative. */
   categoryId?: number | null;
   negative?: boolean;
+  /** Expense only: the amount when it is not the whole row — a withdrawal less the cash she already itemized. */
+  amount?: number;
 }
 
 async function requireTx(userId: number, id: number) {
@@ -338,7 +361,7 @@ export const reconciliationService = {
    * resolved by hand. Idempotent — safe to run repeatedly. This back-fills rows
    * imported before a classification rule existed.
    */
-  async backfillClassification(userId: number): Promise<number> {
+  async backfillClassification(userId: number, settled: Set<number> = new Set()): Promise<number> {
     const rows = await prisma.bankTransaction.findMany({
       where: { userId, resolution: { not: "manual_excluded" } },
       select: { id: true, description: true, type: true, lineKind: true, loanRef: true },
@@ -346,6 +369,8 @@ export const reconciliationService = {
     let updated = 0;
     let held = 0;
     for (const r of rows) {
+      // A line an approved card-settlement match stands on is not re-read (C3): its meaning is her decision.
+      if (settled.has(r.id)) continue;
       const type = r.type === "deposit" ? "deposit" : "withdrawal";
       const { lineKind, loanRef, heldForApproval } = reclassifyStoredLine(r.lineKind, r.description, type);
       if (heldForApproval) {
@@ -369,7 +394,11 @@ export const reconciliationService = {
    * lands) the earlier record is removed. `manual_excluded` is never touched.
    */
   async resolveAll(userId: number): Promise<ResolveResult> {
-    await this.backfillClassification(userId);
+    // C3 blocker: bank lines held by an approved card-settlement match are left exactly as they are — no re-read,
+    // no new meaning, no record created or deleted — so a pass can never break a match's evidence. Anything else
+    // that breaks it goes through the guarded paths, which release the match in their own transaction.
+    const settled = await heldBankRowIds(prisma, userId);
+    await this.backfillClassification(userId, settled);
 
     const [rawRows, coverage, categorize, financingCategoryId, unitemizedCategoryId] =
       await Promise.all([
@@ -407,10 +436,20 @@ export const reconciliationService = {
       )
     );
 
+    const [decisions, withdrawalDecisions, cashAllocations, manualCategory] = await Promise.all([
+      loadDepositDecisions(userId), loadWithdrawalDecisions(userId), loadCashAllocations(userId),
+      // Bank rows whose category she set herself (M7.5b): a rule never replaces it, even when the expense is recreated.
+      prisma.commitmentDecision.findMany({ where: { userId, eventKey: { startsWith: "category-manual:bank:" } }, select: { eventKey: true } })
+        .then((rows) => new Set(rows.map((r) => Number(r.eventKey.slice("category-manual:bank:".length))))),
+    ]);
     const result = emptyResolveResult();
     for (const row of rows) {
       if (row.resolution === "manual_excluded") {
         addToBucket(result, "manual_excluded", row.amount);
+        continue;
+      }
+      if (settled.has(row.id)) {
+        addToBucket(result, "credit_card_settled", row.amount);
         continue;
       }
 
@@ -421,6 +460,10 @@ export const reconciliationService = {
         unitemizedCategoryId,
         internalTransferIds,
         atypicalIds,
+        decisions,
+        withdrawalDecisions,
+        cashAllocations,
+        manualCategory,
       });
 
       const changed = await applyTarget(userId, row, target);
@@ -437,6 +480,9 @@ export const reconciliationService = {
       count: unresolved._count._all,
       total: round2(decimalToNumber(unresolved._sum.amount)),
     };
+    // A pass may re-mean, re-price or drop a bank line a card-settlement match stands on (C2). Inside a financial
+    // transaction (imports, classification undo) this joins it; a plain pass releases right after its last write.
+    await withSettlementGuard(userId, "resolver_pass", async () => undefined);
     return result;
   },
 
@@ -846,6 +892,7 @@ export const reconciliationService = {
           linkedExpenseId: null,
         },
       });
+      await invalidateBrokenSettlements(db, userId, "bank_row_excluded");
     });
   },
 
@@ -876,6 +923,7 @@ export const reconciliationService = {
           linkedExpenseId: null,
         },
       });
+      await invalidateBrokenSettlements(db, userId, "bank_row_reset");
     });
     // Give it a meaning again straight away, so a reset row is never left invisible.
     await this.resolveAll(userId);
@@ -905,6 +953,53 @@ interface DecideContext {
   unitemizedCategoryId: number | null;
   internalTransferIds: Set<number>;
   atypicalIds: Set<number>;
+  decisions: Map<number, DepositDecision>;
+  withdrawalDecisions: Map<number, WithdrawalClass>;
+  cashAllocations: Map<number, { expenseIds: number[]; total: number }>;
+  manualCategory?: Set<number>;
+}
+
+/** Her own choice first; otherwise the rules; otherwise what the row already carries. */
+function categoryFor(row: ResolverRow, ctx: DecideContext): number | null {
+  if (ctx.manualCategory?.has(row.id)) return row.categoryId;
+  return ctx.categorize(row.description ?? "") ?? row.categoryId;
+}
+
+/**
+ * What her decision on an outgoing row means (M7.3). Spending kinds keep one expense record, so a category she gave it
+ * survives; a cash withdrawal counts only the part she has not itemized as manual cash expenses — never below 0, and the
+ * record stays even at 0 so its category is not lost.
+ */
+function targetForWithdrawal(row: ResolverRow, d: WithdrawalClass, ctx: DecideContext): ResolutionTarget {
+  const note = `סווג על ידי המשתמשת: ${WITHDRAWAL_LABELS[d]}`;
+  const categoryId = categoryFor(row, ctx);
+  switch (d) {
+    case "expense": return { resolution: "expense", status: "done", note, record: "expense", categoryId };
+    case "transfer_out": return { resolution: "transfer_out", status: "done", note, record: "expense", categoryId: row.categoryId };
+    case "gift": return { resolution: "gift", status: "done", note, record: "expense", categoryId: row.categoryId };
+    case "cash_withdrawal": {
+      const allocated = ctx.cashAllocations.get(row.id)?.total ?? 0;
+      const amount = Math.max(0, round2(row.amount - allocated));
+      return { resolution: "cash_withdrawal", status: "done", note: allocated > 0 ? `${note} — ${allocated} ₪ פורטו כהוצאות מזומן` : note, record: "expense", categoryId: row.categoryId, amount };
+    }
+    case "internal_transfer": return { resolution: "internal_transfer", status: "excluded", note, record: "none" };
+    case "savings": return { resolution: "savings_deposit", status: "done", note, record: "none" };
+    case "loan_repayment": return { resolution: "loan_repayment_unsplit", status: "done", note: `${REVIEW_NOTE_MARK} ${note} — לא שויך להלוואה; דורש התאמה ללוח הסילוקין`, record: "none" };
+    case "pending": return { resolution: "outgoing_review", status: "pending", note, record: "none" };
+  }
+}
+
+/** What her decision on an incoming row means in every figure. */
+function targetForDecision(d: DepositDecision, ctx: DecideContext): ResolutionTarget {
+  const note = "סווג על ידי המשתמשת";
+  switch (d.classification) {
+    case "income": return { resolution: "income", status: "done", note: `${note}: הכנסה`, record: "income", incomeType: d.incomeType ?? undefined };
+    case "pending": return { resolution: "income_review", status: "pending", note: `${note}: ממתין לסיווג`, record: "none" };
+    case "loan_drawdown": return { resolution: "loan_drawdown", status: "done", note: `${note}: קבלת הלוואה — התחייבות, לא הכנסה`, record: "none" };
+    case "interest_refund": return { resolution: "financing_credit", status: "done", note: `${note}: החזר ריבית — מקטין הוצאות מימון, לא הכנסה`, record: "expense", categoryId: ctx.financingCategoryId, negative: true };
+    case "internal_transfer": return { resolution: "internal_transfer", status: "excluded", note: `${note}: העברה בין חשבונות שלה`, record: "none" };
+    case "reimbursement": return { resolution: "reimbursement", status: "done", note: `${note}: החזר כספי — לא הכנסה`, record: "none" };
+  }
 }
 
 /**
@@ -913,6 +1008,31 @@ interface DecideContext {
  */
 function decideTarget(row: ResolverRow, ctx: DecideContext): ResolutionTarget {
   const isIn = row.type === "deposit";
+  // Her explicit decision on an incoming row outranks every rule, on every later pass and import.
+  const decided = isIn ? ctx.decisions.get(row.id) : undefined;
+  if (decided) return targetForDecision(decided, ctx);
+  // Her decision on an ordinary outgoing row outranks every rule too (M7.3). Card, loan and interest lines keep their own logic.
+  const decidedOut = !isIn && row.lineKind === "standard" ? ctx.withdrawalDecisions.get(row.id) : undefined;
+  if (decidedOut) return targetForWithdrawal(row, decidedOut, ctx);
+  // Money out read for the first time: only wording that proves a purchase makes spending; cash, cheques and transfers
+  // wait for her. A row that already has a meaning keeps it — history changes only by her decision.
+  if (!isIn && (row.resolution === null || row.resolution === "outgoing_review") && row.lineKind === "standard" && !ctx.internalTransferIds.has(row.id)) {
+    const s = suggestWithdrawal(row.description);
+    if (!s.proven) {
+      return { resolution: "outgoing_review", status: "pending", note: `${REVIEW_NOTE_MARK} תשלום שמטרתו לא הוכחה — לא נספר כהוצאה עד לסיווג. הצעה: ${WITHDRAWAL_LABELS[s.classification]} (${s.reason})`, record: "none" };
+    }
+  }
+  // A deposit read for the first time: loan money is a liability, and only words that prove income make income.
+  // A row that already has a meaning keeps the rules it was given — it changes only by her decision (M6).
+  if (isIn && (row.resolution === null || row.resolution === "loan_drawdown") && row.lineKind === "loan_principal") {
+    return { resolution: "loan_drawdown", status: "done", note: `${REVIEW_NOTE_MARK} הפקדה של קרן הלוואה — קבלת הלוואה, לא הכנסה ולא הקטנת חוב`, record: "none" };
+  }
+  if (isIn && (row.resolution === null || row.resolution === "income_review") && row.lineKind === "standard" && !ctx.internalTransferIds.has(row.id)) {
+    const s = suggestDeposit(row.description);
+    if (!(s.classification === "income" && s.proven)) {
+      return { resolution: "income_review", status: "pending", note: `${REVIEW_NOTE_MARK} תקבול שמטרתו לא הוכחה — לא נספר כהכנסה עד לסיווג. הצעה: ${s.reason}`, record: "none" };
+    }
+  }
 
   // Interest, both directions. A refund is a negative financing expense — real
   // money back on a real cost — and never income (CLAUDE.md §5).
@@ -1038,7 +1158,7 @@ function decideTarget(row: ResolverRow, ctx: DecideContext): ResolutionTarget {
     status: "done",
     note: "משיכה בעמודת החובה — סווג כהוצאה שוטפת",
     record: "expense",
-    categoryId: ctx.categorize(row.description ?? "") ?? row.categoryId,
+    categoryId: categoryFor(row, ctx),
   };
 }
 
@@ -1049,7 +1169,7 @@ function decideTarget(row: ResolverRow, ctx: DecideContext): ResolutionTarget {
  */
 async function applyTarget(userId: number, row: ResolverRow, target: ResolutionTarget): Promise<boolean> {
   let changed = false;
-  const wantedAmount = target.negative ? round2(-row.amount) : row.amount;
+  const wantedAmount = target.amount ?? (target.negative ? round2(-row.amount) : row.amount);
 
   // Drop records the new meaning does not call for.
   if (row.linkedIncomeId !== null && target.record !== "income") {
@@ -1063,16 +1183,23 @@ async function applyTarget(userId: number, row: ResolverRow, target: ResolutionT
     changed = true;
   }
 
+  // Her chosen income type is kept on the record it describes.
+  if (target.record === "income" && row.linkedIncomeId !== null && target.incomeType) {
+    const { count } = await prisma.income.updateMany({ where: { id: row.linkedIncomeId, userId, type: { not: target.incomeType } }, data: { type: target.incomeType } });
+    if (count) changed = true;
+  }
   // Create or correct the record the meaning does call for.
   if (target.record === "income" && row.linkedIncomeId === null) {
     const income = await prisma.income.create({
       data: {
         userId,
         amount: wantedAmount,
-        type: guessIncomeType(row.description ?? ""),
+        type: target.incomeType ?? guessIncomeType(row.description ?? ""),
         description: row.description ?? null,
         incomeDate: row.transactionDate,
         source: "bank_import",
+        // Her income category, kept on the deposit, outlives an income the resolver had to recreate (M6).
+        categoryId: row.categoryId ? (await prisma.category.findFirst({ where: { id: row.categoryId, type: "income" }, select: { id: true } }))?.id ?? null : null,
       },
     });
     row.linkedIncomeId = income.id;

@@ -5,6 +5,7 @@ import { round2 } from "../../utils/money.utils";
 import { buildRuleCategorizer } from "../categories/categorization.service";
 import { hashFile } from "../imports/statementDetector.service";
 import { accountBalanceService, bankTotals } from "./accountBalance.service";
+import { withSettlementGuard } from "../cardSettlement/settlementGuard.service";
 import { businessDate } from "../../utils/date.utils";
 import {
   classifyBankLine,
@@ -254,7 +255,8 @@ export const bankService = {
   async removeTransaction(userId: number, id: number) {
     const transaction = await prisma.bankTransaction.findFirst({ where: { id, userId } });
     if (!transaction) throw ApiError.notFound("התנועה לא נמצאה");
-    await prisma.bankTransaction.delete({ where: { id } });
+    // A card-settlement match standing on this line goes stale in the same transaction (C2).
+    await withSettlementGuard(userId, "bank_row_deleted", (db) => db.bankTransaction.delete({ where: { id } }));
     await accountBalanceService.recompute(userId, transaction.bankAccountId);
   },
 };
