@@ -8,7 +8,7 @@ import type { Browser, Frame, HTTPRequest, Page, Target } from "puppeteer";
 import { PROVIDERS } from "./providers";
 import { BROWSER_CLOSED, BROWSER_TAB_CLOSED, LOAN_FOLLOW_UP_MS, PROBE_DONE, PROBE_SIGNED_IN } from "./scraperLaunch";
 import { NOT_APPROVED_DETAILS, TABLE_LOAN_DETAILS, TABLE_STANDING_ORDER_DETAILS, type LoanDetailsSource, type StandingOrderDetailsSource } from "./departmentRead";
-import { isReadableDepartment, type DepartmentStop, type ReadableDepartment, type SiteDepartment } from "./siteDepartments";
+import { isReadableDepartment, type DepartmentStop, type MenuDiagnosis, type ReadableDepartment, type SiteDepartment } from "./siteDepartments";
 import { discoverDepartments, stillLanded } from "./siteDiscovery";
 
 export type { LoanDetailsSource, StandingOrderDetailsSource } from "./departmentRead";
@@ -183,7 +183,7 @@ function within<T>(work: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> 
 }
 
 type FollowUpDecide = (checking: unknown) => Promise<{ loans: boolean; standingOrders?: boolean; timedOut?: boolean }>;
-type Report = { department: string; details: string; rejected?: number };
+type Report = { department: string; details: string; rejected?: number; menu?: MenuDiagnosis };
 // Only a stop that cannot involve her session or the bank's protection lets the next department go ahead.
 const LOCAL_STOPS: readonly string[] = ["NOT_IN_MENU", "ERROR", "EXCLUDED"] satisfies DepartmentStop[];
 type ItemsKey = "loans" | "standingOrders";
@@ -219,14 +219,16 @@ export async function departmentFollowUp(page: Page, checking: unknown, o: Follo
     try {
       const tabs = (await page.browser().pages()).length;
       let landedUrl: string | null = null;
+      let menu: MenuDiagnosis | undefined;
       const visits = await within(discoverDepartments(page, {
-        only: [department], write: () => {}, attribute: () => {}, signedIn: o.signedIn, deadline, gapMs: 0, landed: (_department, url) => { landedUrl = url; },
+        only: [department], write: () => {}, attribute: () => {}, signedIn: o.signedIn, deadline, gapMs: 0,
+        landed: (_department, url) => { landedUrl = url; }, diagnosed: (_department, diagnosis) => { menu = diagnosis; },
       }), left());
       reached = visits === TIMED_OUT ? "BUDGET" : visits.get(department) ?? "ERROR";
       if (reached === "landed") reached = landedUrl === null ? "ERROR" : (await stillLanded(page, landedUrl, tabs, o.signedIn)) ?? "landed";
       if (reached !== "landed") {
         if (!LOCAL_STOPS.includes(reached)) stopAll = reached;
-        return { report: { department: reached, details: "NOT_RUN" } };
+        return { report: { department: reached, details: "NOT_RUN", ...(reached === "NOT_IN_MENU" && menu && { menu }) } };
       }
       const read = await within(source.read(page, deadline), left());
       if (read === TIMED_OUT) return { report: { department: reached, details: "FAILED" } };

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, closeSync, fchmodSync, mkdirSync, openSync, writeSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DEPARTMENT_STOPS, EXCLUDED_DEPARTMENTS, SITE_DEPARTMENTS } from "./siteDepartments";
+import { DEPARTMENT_STOPS, EXCLUDED_DEPARTMENTS, MENU_REJECTS, SITE_DEPARTMENTS } from "./siteDepartments";
 
 // On ext4 beside the run directories, never the server's stdout: that can be a file an agent reads.
 export const PROBE_ROOT = path.join(os.homedir(), ".local/state/moneyjungle/probes");
@@ -18,8 +18,11 @@ const METHOD = "(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)";
 const DEPT = `(?:${[...SITE_DEPARTMENTS, ...EXCLUDED_DEPARTMENTS].join("|")})`;
 const ROUTE = "[A-Za-z][A-Za-z_]{0,30}(?:/[A-Za-z][A-Za-z_]{0,30}){0,11}";
 const STOP = `(?:${DEPARTMENT_STOPS.join("|")})`;
+const REJECT = `(?:${MENU_REJECTS.join("|")})=\\d{1,3}`;
 const REQUEST = `tab \\d{1,3} (?:closed|(?:page|frame) ${TEMPLATE}|${METHOD} (?:document|xhr|fetch) ${TEMPLATE})|new ${TEMPLATE}`;
-export const PROBE_LINE = new RegExp(`^(?:(?:dept ${DEPT} )?(?:${REQUEST})|dept ${DEPT} (?:(?:menu|landed) (?:route|page) ${ROUTE}|missing ${STOP})|menu links=\\d{1,3} matched=\\d)$`);
+// A missing department's menu, as counts only: no part of a link leaves the worker (§7 A).
+const MENU = `entries=\\d{1,3}|reject ${REJECT}(?: ${REJECT}){0,${MENU_REJECTS.length - 1}}`;
+export const PROBE_LINE = new RegExp(`^(?:(?:dept ${DEPT} )?(?:${REQUEST})|dept ${DEPT} (?:(?:menu|landed) (?:route|page) ${ROUTE}|missing ${STOP}|${MENU})|menu links=\\d{1,3} matched=\\d)$`);
 
 export interface ProbeSummary {
   file: string | null;

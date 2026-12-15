@@ -1,4 +1,5 @@
 import "dotenv/config";
+import path from "node:path";
 import { z } from "zod";
 
 const envSchema = z.object({
@@ -35,19 +36,46 @@ const envSchema = z.object({
   // Read only by modules/connections/credentialsCipher.ts: 32 bytes, base64.
   // Optional so the app boots without it; adding a bank connection then fails.
   BANK_CREDENTIALS_KEY: z.string().optional(),
+  // M9.2: graceful shutdown bound (longer than a financial transaction's 60 s) and the readiness probe's bound.
+  // Max 72 s: drain + 1 s grace + 5 s disconnect + 1 s stays below the systemd unit's TimeoutStopSec=80.
+  SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(5000).max(72000).default(65000),
+  READY_TIMEOUT_MS: z.coerce.number().int().min(500).max(5000).default(2000),
+  // Pool bounds (mariadb driver): opening a connection, and waiting for a free one. Queries themselves are not capped.
+  DB_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30000).default(5000),
+  DB_ACQUIRE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30000).default(10000),
+  // C1: approved card-settlement exclusions (credit reconciliation). Off by default: while off, no calculation reads
+  // `expenses.settlement_match_id`, so every figure is what it was before C1 — and the code still runs against a
+  // database the C1 migration has not reached yet. Read only through countedExpense() in dashboard.repository.ts.
+  CARD_SETTLEMENT_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
 }).superRefine((value, ctx) => {
   if (value.NODE_ENV === "production") {
     try {
       const url = new URL(value.PUBLIC_ORIGIN);
       if (url.protocol !== "https:" || url.origin !== value.PUBLIC_ORIGIN) throw new Error();
     } catch { ctx.addIssue({ code: "custom", path: ["PUBLIC_ORIGIN"], message: "Production requires an exact HTTPS origin" }); }
+    // M9.2 — messages name the rule, never the value (a DATABASE_URL holds a password).
+    if (!["127.0.0.1", "::1", "localhost"].includes(value.HOST)) {
+      ctx.addIssue({ code: "custom", path: ["HOST"], message: "Production listens on loopback only, behind the reverse proxy" });
+    }
+    let dbUser: string | null = null;
+    try { const url = new URL(value.DATABASE_URL); if (["mysql:", "mariadb:"].includes(url.protocol)) dbUser = decodeURIComponent(url.username); } catch { /* reported below */ }
+    if (dbUser === null) ctx.addIssue({ code: "custom", path: ["DATABASE_URL"], message: "Production requires a mysql:// or mariadb:// URL with a dedicated user" });
+    else if (!dbUser || dbUser.toLowerCase() === "root") ctx.addIssue({ code: "custom", path: ["DATABASE_URL"], message: "Production must not connect as root or without a user; use the data-only service account" });
+    if (!path.isAbsolute(value.DOCUMENT_STORAGE_DIR)) {
+      ctx.addIssue({ code: "custom", path: ["DOCUMENT_STORAGE_DIR"], message: "Production requires an absolute document storage path outside the application" });
+    }
   }
   if (!["false", "loopback"].includes(value.TRUST_PROXY)) {
     ctx.addIssue({ code: "custom", path: ["TRUST_PROXY"], message: "Use false for direct access or loopback for the local reverse proxy" });
   }
 });
 
-const parsed = envSchema.safeParse(process.env);
+/** Pure validation, for tests: the same rules the process applies to its own environment. */
+export function parseEnv(source: Record<string, string | undefined>) {
+  return envSchema.safeParse(source);
+}
+
+const parsed = parseEnv(process.env);
 
 if (!parsed.success) {
   console.error("Invalid environment variables:", parsed.error.flatten().fieldErrors);

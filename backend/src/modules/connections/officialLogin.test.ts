@@ -500,6 +500,17 @@ describe("departmentFollowUp in the bank's app (official window, offline)", () =
   it("a details step that throws is a FAILED report", async () => {
     expect((await follow(shell(), fakeLoanDetails("throws"))).extras).toEqual({ followUp: { department: "landed", details: "FAILED", standingOrders: { department: "NOT_NEEDED", details: "NOT_RUN" } } });
   }, 60_000);
+
+  // Sync 6938: a NOT_IN_MENU with no counts left no way to tell why. The report now carries them.
+  it("with no loans page in the menu, reports what the menu held and moves nowhere", async () => {
+    const details = fakeLoanDetails("one");
+    const portal = shell().replace(`<a href="#/${LOANS}">הלוואות ומשכנתאות</a>`, `<a href="/wps/myportal/FibiMenu/Online/OnLoans/AuthLoansDetails/!ut/p/z1/04_Sj9">הלוואות ומשכנתאות</a>`);
+    const { page: signed, requested } = await signedInPage(browser, portal);
+    const extras = await departmentFollowUp(signed, { success: true }, { decide: yes, signedIn: portalSignedIn, loanDetails: details, budgetMs: LOAN_FOLLOW_UP_MS });
+    expect(extras.followUp).toMatchObject({ department: "NOT_IN_MENU", details: "NOT_RUN", menu: { labelled: 3, rejects: { STATE: 2, ACTION: 1 } } });
+    expect(details.calls).toBe(0);
+    expect(seenRoutes(requested)).toEqual([]);
+  }, 60_000);
 });
 
 describe("createScraper with the loans flag", () => {

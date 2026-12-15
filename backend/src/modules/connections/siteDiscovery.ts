@@ -4,7 +4,7 @@
 // word-only segments on the same origin. Nothing here clicks, fills, builds a request or reads a page.
 import type { Browser, Page } from "puppeteer";
 import { sleep } from "israeli-bank-scrapers/lib/helpers/waiting";
-import { EXCLUDED_DEPARTMENTS, SITE_DEPARTMENTS, type DepartmentStop, type DepartmentVisit, type SiteDepartment } from "./siteDepartments";
+import { EXCLUDED_DEPARTMENTS, SITE_DEPARTMENTS, type DepartmentStop, type DepartmentVisit, type MenuDiagnosis, type MenuReject, type SiteDepartment } from "./siteDepartments";
 
 // Substrings, not \b: JS word boundaries do not see Hebrew letters.
 const LABELS: Record<SiteDepartment, readonly string[]> = {
@@ -48,7 +48,8 @@ const MAX_SEGMENTS = 12;
  * Run in the page as a fixed string, like officialLogin's DOCUMENT: only links that already point
  * into the signed-in menu, with their label. Anything else on the page (an account picker, her name) stays there.
  */
-export const MENU_LINKS = `Array.from(document.querySelectorAll("a[href]")).map((a) => [a.getAttribute("href") || "", (a.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 60)]).filter(([href]) => /^#\\/|PortalNG\\/shell\\/?#\\/|\\/FibiMenu\\/Online\\//.test(href)).slice(0, 300)`;
+const MENU_HREF = String.raw`/^#\/|PortalNG\/shell\/?#\/|\/FibiMenu\/Online\//`;
+export const MENU_LINKS = `Array.from(document.querySelectorAll("a[href]")).map((a) => [a.getAttribute("href") || "", (a.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 60)]).filter(([href]) => ${MENU_HREF}.test(href)).slice(0, 300)`;
 
 export interface DepartmentTarget {
   department: SiteDepartment;
@@ -58,16 +59,17 @@ export interface DepartmentTarget {
   url: string;
 }
 
-function departmentOf(label: string): SiteDepartment | null {
-  if (ACTION_LABELS.some((word) => label.includes(word))) return null;
-  return SITE_DEPARTMENTS.find((department) => LABELS[department].some((word) => label.includes(word))) ?? null;
-}
+const labelDepartment = (label: string) => SITE_DEPARTMENTS.find((department) => LABELS[department].some((word) => label.includes(word))) ?? null;
 
-function wordRoute(path: string): string | null {
+type Checked<T> = T | { reject: MenuReject };
+const rejected = <T extends object>(check: Checked<T>): check is { reject: MenuReject } => "reject" in check;
+
+function wordRoute(path: string): Checked<{ route: string }> {
   const segments = path.split("/").filter(Boolean);
-  if (!segments.length || segments.length > MAX_SEGMENTS || !segments.every((segment) => SEGMENT.test(segment))) return null;
+  if (!segments.length || segments.length > MAX_SEGMENTS) return { reject: "SHAPE" };
+  if (!segments.every((segment) => SEGMENT.test(segment))) return { reject: "STATE" };
   const route = segments.join("/");
-  return routeWords(route).every((word) => VIEW_ROUTE_WORDS.has(word)) ? route : null;
+  return routeWords(route).every((word) => VIEW_ROUTE_WORDS.has(word)) ? { route } : { reject: "WORD" };
 }
 
 /**
@@ -75,32 +77,73 @@ function wordRoute(path: string): string | null {
  * with no query, session state (!ut/p, ;jsessionid) or anything but word segments. A link that
  * carries state is dropped, not cleaned (§7 clause A).
  */
-function targetOf(href: string, base: string, origin: string): Omit<DepartmentTarget, "department"> | null {
+function targetOf(href: string, base: string, origin: string): Checked<Omit<DepartmentTarget, "department">> {
   let url: URL;
-  try { url = new URL(href, base); } catch { return null; }
-  if (url.origin !== origin || url.protocol !== "https:" || url.username || url.password) return null;
-  if (url.hash.startsWith("#/") && SHELL.test(url.pathname)) {
-    const route = url.search ? null : wordRoute(url.hash.slice(2));
-    return route ? { kind: "route", route, url: `${origin}${url.pathname}#/${route}` } : null;
+  try { url = new URL(href, base); } catch { return { reject: "OTHER" }; }
+  if (url.origin !== origin || url.protocol !== "https:" || url.username || url.password) return { reject: "ORIGIN" };
+  if (url.hash.startsWith("#/")) {
+    if (!SHELL.test(url.pathname)) return { reject: "SHAPE" };
+    if (url.search) return { reject: "STATE" };
+    const checked = wordRoute(url.hash.slice(2));
+    return rejected(checked) ? checked : { kind: "route", route: checked.route, url: `${origin}${url.pathname}#/${checked.route}` };
   }
-  if (!url.pathname.startsWith(WPS_ROOT) || url.search || url.hash) return null;
-  const route = wordRoute(url.pathname.slice(WPS_ROOT.length));
-  return route ? { kind: "page", route, url: `${origin}${WPS_ROOT}${route}` } : null;
+  if (!url.pathname.startsWith(WPS_ROOT)) return { reject: "SHAPE" };
+  if (url.search || url.hash) return { reject: "STATE" };
+  const checked = wordRoute(url.pathname.slice(WPS_ROOT.length));
+  return rejected(checked) ? checked : { kind: "page", route: checked.route, url: `${origin}${WPS_ROOT}${checked.route}` };
+}
+
+interface MenuExamination {
+  targets: Map<SiteDepartment, DepartmentTarget>;
+  rejects: Map<SiteDepartment, Partial<Record<MenuReject, number>>>;
+  /** Links whose name is the department's, that our rules looked at. */
+  examined: Map<SiteDepartment, number>;
+}
+
+function examineMenu(links: unknown, base: string): MenuExamination {
+  const out: MenuExamination = { targets: new Map(), rejects: new Map(), examined: new Map() };
+  let origin: string;
+  try { origin = new URL(base).origin; } catch { return out; }
+  const reject = (department: SiteDepartment, reason: MenuReject) => {
+    const counts = out.rejects.get(department) ?? {};
+    counts[reason] = (counts[reason] ?? 0) + 1;
+    out.rejects.set(department, counts);
+  };
+  for (const link of Array.isArray(links) ? links.slice(0, 300) : []) {
+    if (!Array.isArray(link) || typeof link[0] !== "string" || typeof link[1] !== "string") continue;
+    const department = labelDepartment(link[1]);
+    if (!department) continue;
+    out.examined.set(department, (out.examined.get(department) ?? 0) + 1);
+    if (ACTION_LABELS.some((word) => link[1].includes(word))) { reject(department, "ACTION"); continue; }
+    const target = targetOf(link[0], base, origin);
+    if (rejected(target)) { reject(department, target.reject); continue; }
+    if (!routeWords(target.route).some((word) => ROUTE_NOUNS[department].includes(word))) { reject(department, "NOUN"); continue; }
+    if (!out.targets.has(department)) out.targets.set(department, { department, ...target });
+  }
+  return out;
 }
 
 /** At most one target per department, the first verified one in menu order. */
 export function menuTargets(links: unknown, base: string): Map<SiteDepartment, DepartmentTarget> {
-  const targets = new Map<SiteDepartment, DepartmentTarget>();
-  let origin: string;
-  try { origin = new URL(base).origin; } catch { return targets; }
-  for (const link of Array.isArray(links) ? links.slice(0, 300) : []) {
-    if (!Array.isArray(link) || typeof link[0] !== "string" || typeof link[1] !== "string") continue;
-    const department = departmentOf(link[1]);
-    const target = department && !targets.has(department) ? targetOf(link[0], base, origin) : null;
-    if (target && !routeWords(target.route).some((word) => ROUTE_NOUNS[department!].includes(word))) continue;
-    if (department && target) targets.set(department, { department, ...target });
+  return examineMenu(links, base).targets;
+}
+
+/** One frame's MENU_LINKS read, with the URL its links resolve against. */
+export interface MenuRead { base: string; links: unknown }
+
+/**
+ * What the menu held for one department and why nothing was followed, from the MENU_LINKS read alone
+ * (§7 A): our rules' verdict on each menu link named for it, as counts.
+ */
+export function diagnoseDepartment(reads: MenuRead[], department: SiteDepartment, links: number): MenuDiagnosis {
+  const cap = (n: number) => Math.min(n, 999);
+  const out: MenuDiagnosis = { links: cap(links), labelled: 0, rejects: {} };
+  for (const read of reads) {
+    const examined = examineMenu(read.links, read.base);
+    out.labelled = cap(out.labelled + (examined.examined.get(department) ?? 0));
+    for (const [reason, n] of Object.entries(examined.rejects.get(department) ?? {}) as Array<[MenuReject, number]>) out.rejects[reason] = cap((out.rejects[reason] ?? 0) + n);
   }
-  return targets;
+  return out;
 }
 
 const routeOf = (url: string, kind: DepartmentTarget["kind"]) => {
@@ -131,7 +174,11 @@ export interface DiscoveryOptions {
   only?: readonly SiteDepartment[];
   /** Told the landed page's URL, so a later read can prove the app is still on it (§7 A2). */
   landed?: (department: SiteDepartment, url: string) => void;
+  /** Told, for each department missing from the menu, what the menu held instead (counts only). */
+  diagnosed?: (department: SiteDepartment, diagnosis: MenuDiagnosis) => void;
 }
+
+const counted = (rejects: MenuDiagnosis["rejects"]) => Object.entries(rejects).filter(([, n]) => n).map(([reason, n]) => `${reason}=${n}`).join(" ");
 
 type Verdict = { stop: DepartmentStop; all: boolean } | null;
 
@@ -179,23 +226,26 @@ async function verdictAfter(page: Page, browser: Browser, target: DepartmentTarg
  * protection is involved ends every department still to come.
  */
 export async function discoverDepartments(page: Page, options: DiscoveryOptions): Promise<Map<SiteDepartment, DepartmentVisit>> {
-  const { write, attribute, signedIn, deadline, gotoMs = 30_000, settleMs = 2_500, gapMs = 2_000, menuWaitMs = 10_000, only, landed } = options;
+  const { write, attribute, signedIn, deadline, gotoMs = 30_000, settleMs = 2_500, gapMs = 2_000, menuWaitMs = 10_000, only, landed, diagnosed } = options;
   const wanted = (department: SiteDepartment) => !only || only.includes(department);
   const visits = new Map<SiteDepartment, DepartmentVisit>();
   const browser = page.browser();
   const origin = new URL(page.url()).origin;
   let links = 0;
+  let reads: MenuRead[] = [];
   const targets = new Map<SiteDepartment, DepartmentTarget>();
   // The app may draw its menu after it settles: the same read again, up to menuWaitMs, until a department shows.
   const menuUntil = Date.now() + menuWaitMs;
   for (;;) {
     links = 0;
+    reads = [];
     // The shell may hold its menu in a same-origin frame; each frame's links resolve against its own URL.
     for (const frame of page.frames()) {
       if (!frame.url().startsWith(`${origin}/`)) continue;
       const found: unknown = await Promise.race([frame.evaluate(MENU_LINKS), sleep(MENU_READ_MS).then(() => [])]).catch(() => []);
       links += Array.isArray(found) ? found.length : 0;
       for (const [department, target] of menuTargets(found, frame.url())) if (!targets.has(department)) targets.set(department, target);
+      reads.push({ base: frame.url(), links: found });
     }
     if ([...targets.keys()].some(wanted) || Date.now() >= menuUntil) break;
     await sleep(MENU_POLL_MS);
@@ -206,7 +256,15 @@ export async function discoverDepartments(page: Page, options: DiscoveryOptions)
   for (const department of SITE_DEPARTMENTS) {
     if (!wanted(department)) continue;
     const target = targets.get(department);
-    if (!target) { visits.set(department, "NOT_IN_MENU"); write(`dept ${department} missing NOT_IN_MENU`); continue; }
+    if (!target) {
+      const diagnosis = diagnoseDepartment(reads, department, links);
+      write(`dept ${department} entries=${diagnosis.labelled}`);
+      if (counted(diagnosis.rejects)) write(`dept ${department} reject ${counted(diagnosis.rejects)}`);
+      diagnosed?.(department, diagnosis);
+      visits.set(department, "NOT_IN_MENU");
+      write(`dept ${department} missing NOT_IN_MENU`);
+      continue;
+    }
     write(`dept ${department} menu ${target.kind} ${target.route}`);
     // Checked again before each move: a sign-out that came after the last settle still ends the pass.
     if (!stopAll) stopAll = sessionStop(page, origin, signedIn)?.stop ?? null;

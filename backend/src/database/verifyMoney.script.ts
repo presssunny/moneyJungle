@@ -8,6 +8,7 @@
  */
 import { prisma } from "../config/database";
 import { EXPENSE_RESOLUTIONS } from "../modules/bank/bankResolution";
+import { loadCashAllocations } from "../modules/bank/outgoingRules";
 import { decimalToNumber, round2 } from "../utils/money.utils";
 
 interface Check {
@@ -37,6 +38,9 @@ async function verifyUser(userId: number) {
     },
   });
   const shaped = rows.map((r) => ({ ...r, amount: decimalToNumber(r.amount) }));
+  const cashAllocated = await loadCashAllocations(userId);
+  // C1: bank rows whose derived expense an approved card settlement match keeps but excludes (none before C3).
+  const settledByMatch = await verifySettlements(userId, shaped);
   const sum = (predicate: (r: (typeof shaped)[number]) => boolean) =>
     round2(shaped.filter(predicate).reduce((s, r) => s + r.amount, 0));
 
@@ -82,7 +86,8 @@ async function verifyUser(userId: number) {
       r.resolution !== null &&
       !EXPENSE_RESOLUTIONS.has(r.resolution as never) &&
       r.resolution !== "income" &&
-      (r.linkedExpenseId !== null || r.linkedIncomeId !== null)
+      // An approved settlement keeps its (excluded) expense on purpose — verified in verifySettlements.
+      ((r.linkedExpenseId !== null && !settledByMatch.has(r.id)) || r.linkedIncomeId !== null)
   );
   add(
     "לכל שורה שסווגה כהכנסה יש רשומת הכנסה",
@@ -107,6 +112,10 @@ async function verifyUser(userId: number) {
   // manual entry a defect.
   const linkedIncomeIds = shaped.map((r) => r.linkedIncomeId).filter((id): id is number => id !== null);
   const linkedExpenseIds = shaped.map((r) => r.linkedExpenseId).filter((id): id is number => id !== null);
+  // The bucket comparison counts only expenses that count: an approved settlement's expense is kept but excluded.
+  const countedLinkedExpenseIds = shaped
+    .filter((r) => r.linkedExpenseId !== null && !settledByMatch.has(r.id))
+    .map((r) => r.linkedExpenseId!);
 
   const incomeBucket = sum((r) => r.resolution === "income");
   const linkedIncomes = round2(
@@ -129,13 +138,16 @@ async function verifyUser(userId: number) {
     sum((r) => r.resolution === "expense") +
       sum((r) => r.resolution === "financing_charge") -
       sum((r) => r.resolution === "financing_credit") +
-      sum((r) => r.resolution === "credit_card_unitemized")
+      sum((r) => r.resolution === "credit_card_unitemized") +
+      // M7.3: transfers out, gifts and cash count as spending; a withdrawal gives up the cash she itemized by hand.
+      sum((r) => r.resolution === "transfer_out" || r.resolution === "gift" || r.resolution === "cash_withdrawal") -
+      shaped.filter((r) => r.resolution === "cash_withdrawal").reduce((s, r) => s + Math.min(r.amount, cashAllocated.get(r.id)?.total ?? 0), 0)
   );
   const linkedExpenses = round2(
     decimalToNumber(
       (
         await prisma.expense.aggregate({
-          where: { userId, id: { in: linkedExpenseIds } },
+          where: { userId, id: { in: countedLinkedExpenseIds } },
           _sum: { amount: true },
         })
       )._sum.amount
@@ -176,6 +188,70 @@ async function verifyUser(userId: number) {
     unitemizedCards === 0 || creditRows === 0 || settledCards >= 0,
     `${settledCards} חיובים מוחרגים (מפורטים ב-${creditRows} עסקאות אשראי), ${unitemizedCards} חיובים ללא פירוט נספרים כהוצאה`
   );
+}
+
+/**
+ * C1 — card settlement integrity. An excluded expense must belong to an APPROVED match of the same user whose bank
+ * row links that very expense; an approved match must hold its one-to-one keys, exclude its bank row's expense and
+ * leave no amount unexplained; a non-approved match holds no key. Returns the bank rows legitimately settled by a
+ * match (their kept expense is not a stray record). Before the C1 migration the tables do not exist: said aloud.
+ */
+async function verifySettlements(userId: number, bank: Array<{ id: number; amount: number; resolution: string | null; linkedExpenseId: number | null }>) {
+  const settled = new Set<number>();
+  const loaded = await Promise.all([
+    prisma.cardSettlementMatch.findMany({ where: { userId }, include: { explanations: true } }),
+    prisma.expense.findMany({ where: { settlementMatchId: { not: null }, OR: [{ userId }, { settlementMatch: { is: { userId } } }] }, select: { id: true, userId: true, settlementMatchId: true } }),
+  ]).catch((error: unknown) => {
+    const code = error !== null && typeof error === "object" && "code" in error ? error.code : undefined;
+    if (code !== "P2021" && code !== "P2022") throw error;
+    return null;
+  });
+  if (loaded === null) {
+    warnings.push("טבלאות התאמת חיובי האשראי (C1) עדיין לא קיימות במסד — בדיקות ההתאמה דולגו");
+    return settled;
+  }
+  const [matches, excluded] = loaded;
+  const byId = new Map(matches.map((m) => [m.id, m]));
+  const bankById = new Map(bank.map((b) => [b.id, b]));
+  const issues: string[] = [];
+
+  for (const e of excluded) {
+    const m = byId.get(e.settlementMatchId!);
+    if (!m || e.userId !== userId) issues.push(`הוצאה ${e.id} מוחרגת בהתאמה של משתמש אחר או שאינה קיימת`);
+    else if (m.status !== "approved") issues.push(`הוצאה ${e.id} מוחרגת בהתאמה ${m.id} שאינה מאושרת (${m.status})`);
+    else if (m.bankTransactionId === null || bankById.get(m.bankTransactionId)?.linkedExpenseId !== e.id) issues.push(`הוצאה ${e.id} מוחרגת אך אינה ההוצאה של שורת הבנק בהתאמה ${m.id}`);
+  }
+  for (const m of matches) {
+    const explained = round2(m.explanations.reduce((s, x) => s + decimalToNumber(x.amount), 0));
+    const bankAmount = decimalToNumber(m.bankAmount);
+    const cycleTotal = decimalToNumber(m.cycleTotal);
+    const difference = decimalToNumber(m.difference);
+    if (m.status !== "approved") {
+      if (m.activeBankKey !== null || m.activeCycleKey !== null || m.explanations.some((x) => x.activeCreditKey !== null)) issues.push(`התאמה ${m.id} (${m.status}) עדיין מחזיקה מפתח פעיל`);
+      continue;
+    }
+    const row = m.bankTransactionId === null ? undefined : bankById.get(m.bankTransactionId);
+    if (!row) { issues.push(`התאמה מאושרת ${m.id} ללא שורת בנק`); continue; }
+    if (m.activeBankKey !== m.bankTransactionId || m.activeCycleKey !== `${m.cardId}|${m.chargeDate.toISOString().slice(0, 10)}`) issues.push(`התאמה מאושרת ${m.id} בלי מפתחות אחד־לאחד תקינים`);
+    if (row.resolution !== "credit_card_settled") issues.push(`התאמה מאושרת ${m.id}: שורת הבנק ${row.id} מסווגת ${row.resolution ?? "ללא סיווג"}`);
+    if (!near(row.amount, bankAmount)) issues.push(`התאמה מאושרת ${m.id}: סכום שורת הבנק השתנה (${row.amount} ≠ ${bankAmount})`);
+    // Never exclude an unexplained amount: bank = cycle + the rows she picked, to the agora.
+    if (!near(difference, round2(bankAmount - cycleTotal)) || !near(difference, explained) || (m.kind === "exact" && (m.explanations.length > 0 || !near(difference, 0)))) {
+      issues.push(`התאמה מאושרת ${m.id}: הפרש לא מוסבר (${difference} מול הסבר ${explained})`);
+    }
+    if (m.explanations.some((x) => x.activeCreditKey === null || x.activeCreditKey !== x.creditTransactionId)) issues.push(`התאמה מאושרת ${m.id}: שורת הסבר בלי מפתח פעיל`);
+    if (row.linkedExpenseId !== null) {
+      if (!excluded.some((e) => e.id === row.linkedExpenseId && e.settlementMatchId === m.id)) issues.push(`התאמה מאושרת ${m.id}: ההוצאה ${row.linkedExpenseId} של שורת הבנק עדיין נספרת`);
+      else settled.add(row.id);
+    }
+  }
+  const approved = matches.filter((m) => m.status === "approved").length;
+  add(
+    "התאמות חיובי אשראי תקינות (אחד־לאחד, בלי הפרש לא מוסבר, הוצאה מוחרגת רק בהתאמה מאושרת)",
+    issues.length === 0,
+    issues.length === 0 ? `${approved} התאמות מאושרות, ${excluded.length} הוצאות מוחרגות` : issues.join("; ")
+  );
+  return settled;
 }
 
 async function main() {

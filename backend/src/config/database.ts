@@ -3,7 +3,18 @@ import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { PrismaClient, Prisma } from "../../generated/prisma/client";
 import { env } from "./env";
 
-const adapter = new PrismaMariaDb(env.DATABASE_URL);
+/**
+ * The mariadb driver reads pool options from the URL's query string. Explicit connect and acquire bounds mean no
+ * database call (the readiness probe included) can wait forever for a connection. An option already in the URL wins.
+ */
+export function withPoolBounds(url: string, connectTimeoutMs: number, acquireTimeoutMs: number): string {
+  const parsed = new URL(url);
+  if (!parsed.searchParams.has("connectTimeout")) parsed.searchParams.set("connectTimeout", String(connectTimeoutMs));
+  if (!parsed.searchParams.has("acquireTimeout")) parsed.searchParams.set("acquireTimeout", String(acquireTimeoutMs));
+  return parsed.toString();
+}
+
+const adapter = new PrismaMariaDb(withPoolBounds(env.DATABASE_URL, env.DB_CONNECT_TIMEOUT_MS, env.DB_ACQUIRE_TIMEOUT_MS));
 
 const rootClient = new PrismaClient({ adapter });
 const context = new AsyncLocalStorage<{client:Prisma.TransactionClient;userId:number;afterCommit:Array<()=>Promise<void>>}>();

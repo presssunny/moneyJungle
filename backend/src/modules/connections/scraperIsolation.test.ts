@@ -76,6 +76,15 @@ describe("parseExtras", () => {
   it("is absent when the worker sent none", () => {
     expect(parseExtras(undefined)).toBeUndefined();
   });
+  it("keeps a NOT_IN_MENU report's menu counts, and refuses anything in them but known codes and counts", () => {
+    const followUp = { department: "NOT_IN_MENU", details: "NOT_RUN", menu: { links: 40, labelled: 3, rejects: { STATE: 2, ACTION: 1 } } };
+    expect(parseExtras({ followUp })).toEqual({ followUp, errors: [] });
+    expect(parseExtras({ followUp: { ...followUp, menu: { ...followUp.menu, rejects: { "הלוואות": 1 } } } })).toEqual({ errors: ["EXTRAS_INVALID"] });
+    expect(parseExtras({ followUp: { ...followUp, menu: { ...followUp.menu, href: "/wps/x" } } })).toEqual({ errors: ["EXTRAS_INVALID"] });
+    // Nothing from beyond the menu's links: no visibility count, no verdict on a non-menu link.
+    expect(parseExtras({ followUp: { ...followUp, menu: { ...followUp.menu, hidden: 1 } } })).toEqual({ errors: ["EXTRAS_INVALID"] });
+    expect(parseExtras({ followUp: { ...followUp, menu: { ...followUp.menu, rejects: { SCRIPT: 1 } } } })).toEqual({ errors: ["EXTRAS_INVALID"] });
+  });
   it("keeps unknown values as null, not 0", () => {
     const unknown = { ...LOAN_READ, principalBalance: null, annualInterestRate: null, primeMargin: null, paymentsMade: null, paymentsTotal: null, schedule: [{ ...LOAN_READ.schedule[0], interest: null, linkage: null }] };
     expect(parseExtras({ loans: [unknown] })).toEqual({ loans: [unknown], errors: [] });
@@ -350,6 +359,22 @@ describe("the loan follow-up after the checking fetch (CONNECTION_LOANS_DEPARTME
   }
   const yes: Decide = async () => ({ loans: true, standingOrders: false });
   const no: Decide = async () => ({ loans: false, standingOrders: false });
+
+  // Sync 6938: a real NOT_IN_MENU said nothing more. The counts now reach the result; the probe log stays a probe run's only.
+  it("a sync's NOT_IN_MENU brings its menu counts in the result and opens no probe log", async () => {
+    const probeRoot = path.join(RUN_ROOT, "sync-probes");
+    const lines: string[] = [];
+    const spies = (["log", "info", "warn", "error"] as const).map((level) => vi.spyOn(console, level).mockImplementation((...args: unknown[]) => { lines.push(args.map(String).join(" ")); }));
+    let result: ScrapeResult;
+    try {
+      ({ result } = await followUp({ department: "NOT_IN_MENU", menuLines: "yes" }, yes, isolatedScraperFactory({ library: STUB, officialLibrary: STUB, runRoot: RUN_ROOT, loansDepartment: true, probeRoot })));
+    } finally {
+      spies.forEach((spy) => spy.mockRestore());
+    }
+    expect(result).toMatchObject({ success: true, extras: { followUp: { department: "NOT_IN_MENU", menu: { links: 40, labelled: 3, rejects: { STATE: 2, ACTION: 1 } } } } });
+    expect(lines.join("\n")).not.toMatch(/נכתבו ל־/);
+    expect(existsSync(probeRoot)).toBe(false);
+  });
 
   it("asks the parent once with the validated checking rows; no loans means no move and no read", async () => {
     const { result, asked } = await followUp({}, no);

@@ -70,7 +70,7 @@ export function followUpStages(enabled: boolean, method: LoginMethod, extras: Sc
   if (!followUp) return [{ stage: "loans_department", state: "failed", code: "ERROR" }, { stage: "loan_details", state: "skipped", code: "NOT_RUN" }];
   const department: SyncStage = followUp.department === "landed" ? { stage: "loans_department", state: "done", code: null }
     : followUp.department === "NOT_NEEDED" ? { stage: "loans_department", state: "skipped", code: "NOT_NEEDED" }
-    : { stage: "loans_department", state: "failed", code: followUp.department };
+    : { stage: "loans_department", state: "failed", code: followUp.department, ...(followUp.menu && { menu: followUp.menu }) };
   const invalid = extras.errors.includes("EXTRAS_INVALID");
   const details: SyncStage = invalid ? { stage: "loan_details", state: "failed", code: "EXTRAS_INVALID" }
     : followUp.details === "NOT_APPROVED" ? blocked

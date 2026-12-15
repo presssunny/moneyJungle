@@ -135,7 +135,9 @@ describe("departmentFollowUp with the table read (official window, offline)", ()
 
   it("loans missing from the menu cost only loans", async () => {
     const { extras, seen } = await follow(shell(view(LOAN_TABLE), view(ORDER_TABLE)).replace(`<a href="#/${LOANS}">הלוואות ומשכנתאות</a>`, ""));
-    expect(extras.followUp).toEqual({ department: "NOT_IN_MENU", details: "NOT_RUN", standingOrders: { department: "landed", details: "READ", rejected: 0 } });
+    // The mock's two other loan links: "הלוואה 12-345678" (digits) and "בקשת הלוואה" (an action).
+    expect(extras.followUp).toEqual({ department: "NOT_IN_MENU", details: "NOT_RUN", menu: { links: 10, labelled: 2, rejects: { STATE: 1, ACTION: 1 } },
+      standingOrders: { department: "landed", details: "READ", rejected: 0 } });
     expect(seen).toEqual([STANDING]);
   }, 60_000);
 

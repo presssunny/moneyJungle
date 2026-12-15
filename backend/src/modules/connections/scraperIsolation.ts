@@ -10,7 +10,7 @@ import { openProbeLog, PROBE_ROOT } from "./probeLog";
 import { killProcessesIn, processAlive } from "./runProcesses";
 import { BROWSER_CLOSED, BROWSER_LAUNCH, BROWSER_STARTED, BROWSER_TAB_CLOSED, FOLLOW_UP_DECISION_MS, PROBE_DONE, PROBE_SIGNED_IN } from "./scraperLaunch";
 import { hasLongNumber } from "./departmentTables.parser";
-import { DEPARTMENT_STOPS, departmentReadList } from "./siteDepartments";
+import { DEPARTMENT_STOPS, departmentReadList, MENU_REJECTS } from "./siteDepartments";
 
 const LIBRARY = "israeli-bank-scrapers";
 const HARD_LIMIT_MS = 15 * 60_000;
@@ -141,10 +141,15 @@ const standingOrderSchema = z.strictObject({
   kind: z.enum(["standing_order", "direct_debit"]).nullable(), status: z.enum(["active", "inactive"]).nullable(),
   reference: lastDigits.nullable(), lastChargeDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
 });
+const menuCount = z.number().int().min(0).max(999);
 const departmentReportSchema = z.strictObject({
   department: z.enum([...DEPARTMENT_STOPS, "landed", "NO_DECISION", "NOT_NEEDED"]),
   details: z.enum(["NOT_APPROVED", "READ", "UNAVAILABLE", "FAILED", "NOT_RUN"]),
   rejected: z.number().int().min(0).max(500).optional(),
+  menu: z.strictObject({
+    links: menuCount, labelled: menuCount,
+    rejects: z.partialRecord(z.enum(MENU_REJECTS), menuCount),
+  }).optional(),
 });
 const followUpSchema = departmentReportSchema.extend({ standingOrders: departmentReportSchema.optional() });
 // Strict, so a field the bank renamed fails loudly instead of vanishing like an unknown key in resultSchema.
@@ -175,7 +180,8 @@ export function resultShape(result: ScrapeResult): string {
   if (!result.extras) return accounts;
   const loans = result.extras.loans ?? [];
   const { followUp: report, standingOrders } = result.extras;
-  const codes = (r: DepartmentFollowUp) => `${r.department}/${r.details}${r.rejected ? ` rejected=${r.rejected}` : ""}`;
+  const menu = (m: DepartmentFollowUp["menu"]) => (m ? ` menu=[links=${m.links} entries=${m.labelled}${Object.entries(m.rejects).map(([reason, n]) => ` ${reason}=${n}`).join("")}]` : "");
+  const codes = (r: DepartmentFollowUp) => `${r.department}/${r.details}${r.rejected ? ` rejected=${r.rejected}` : ""}${menu(r.menu)}`;
   const orders = report?.standingOrders ? ` standingOrders=${codes(report.standingOrders)}` : "";
   const followUp = report ? ` followUp=${codes(report)}${orders}` : "";
   return `${accounts} extras=[loans=${loans.length}${standingOrders ? ` orders=${standingOrders.length}` : ""} schedules=${loans.filter((l) => l.schedule.length).length} payments=${loans.reduce((n, l) => n + l.schedule.length, 0)} errors=${result.extras.errors.join(",") || "none"}${followUp}]`;

@@ -1,4 +1,5 @@
 import { prisma } from "../../config/database";
+import { countedExpense } from "../dashboard/dashboard.repository";
 
 /**
  * Scalar fields safe to hand back to the CRM client — `passwordHash` is
@@ -84,7 +85,7 @@ export const crmRepository = {
   },
 
   sumExpenseByUser() {
-    return prisma.expense.groupBy({ by: ["userId"], _sum: { amount: true } });
+    return prisma.expense.groupBy({ by: ["userId"], where: countedExpense(), _sum: { amount: true } });
   },
 
   sumActiveLoanBalanceByUser() {

@@ -13,6 +13,8 @@ declare namespace Express {
      * middleware, the CRM, session response).
      */
     userId?: number;
+    /** Set for every request (M9.2): a validated X-Request-Id from the proxy, or a fresh UUID. Logged, never secret. */
+    requestId?: string;
     userRole?: "ADMIN" | "USER" | "VIEWER";
     userEmail?: string;
     userDisplayName?: string;

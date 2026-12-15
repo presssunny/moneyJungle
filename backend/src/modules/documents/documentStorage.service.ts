@@ -2,6 +2,7 @@ import { createReadStream, type ReadStream } from "node:fs";
 import { mkdir, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { env } from "../../config/env";
+import { logError } from "../../utils/safeLog";
 
 /**
  * The uploaded bytes on disk. Local storage only — no bucket, no third party
@@ -38,7 +39,7 @@ export const documentStorage = {
       await writeFile(absolute, buffer);
       return relativePath;
     } catch (error) {
-      console.warn("[מרכז מסמכים] לא הצלחנו לשמור את הקובץ בדיסק — הייבוא עצמו הצליח", error);
+      logError("[מרכז מסמכים] לא הצלחנו לשמור את הקובץ בדיסק — הייבוא עצמו הצליח", error);
       return null;
     }
   },

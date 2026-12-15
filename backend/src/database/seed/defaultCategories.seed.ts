@@ -43,5 +43,7 @@ export const defaultCategories: DefaultCategory[] = [
   { name: "בריאות", type: "expense", icon: "🩺", color: "#43AA8B" },
   { name: "חופשות", type: "expense", icon: "✈️", color: "#0E93AF" },
   { name: "הוצאות עסק (סני)", type: "expense", icon: "💼", color: "#F59E0B" },
+  { name: "קיוסק", type: "expense", icon: "🏪", color: "#E76F51" },
+  { name: "בזבוזים", type: "expense", icon: "👛", color: "#B5179E" },
   { name: "שונות / לא מסווג", type: "expense", icon: "❓", color: "#6D6875" },
 ];

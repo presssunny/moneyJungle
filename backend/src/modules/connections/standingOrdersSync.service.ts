@@ -43,7 +43,7 @@ export function standingOrdersVerificationStage(enabled: boolean, method: LoginM
   if (extras.errors.includes("EXTRAS_INVALID")) return { stage, state: "failed", code: "EXTRAS_INVALID" };
   if (report.details === "READ") return readStage(stage, extras.standingOrders?.length ?? 0, report.rejected);
   if (report.department === "NOT_NEEDED") return { stage, state: "skipped", code: "NOT_NEEDED" };
-  if (report.department !== "landed") return { stage, state: "failed", code: report.department };
+  if (report.department !== "landed") return { stage, state: "failed", code: report.department, ...(report.menu && { menu: report.menu }) };
   return report.details === "NOT_RUN" ? { stage, state: "skipped", code: "NOT_RUN" } : { stage, state: "failed", code: report.details };
 }
 

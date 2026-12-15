@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import { describeMutation, recordActivity } from "./activity.service";
+import { logError } from "../../utils/safeLog";
 
 /**
  * Records a successful mutation after the response is sent. The owner comes from
@@ -18,7 +19,7 @@ export function activityRecorder(req: Request, res: Response, next: NextFunction
     if (!req.userId || res.statusCode < 200 || res.statusCode >= 300) return;
     const description = describeMutation(req.method, req.originalUrl.replace(/^\/api/, "").split("?")[0], req.body, responseBody);
     if (!description) return;
-    recordActivity(req.userId, description).catch((error: unknown) => console.error("activity log write failed", error));
+    recordActivity(req.userId, description).catch((error: unknown) => logError("activity log write failed", error, req));
   });
   next();
 }

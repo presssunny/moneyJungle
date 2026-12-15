@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createScraper } from "./officialLogin";
 import { PROBE_LINE } from "./probeLog";
 import { PROBE_DONE } from "./scraperLaunch";
-import { discoverDepartments, menuTargets } from "./siteDiscovery";
+import { diagnoseDepartment, discoverDepartments, menuTargets } from "./siteDiscovery";
 // Offline: every request is answered by the test or aborted, so nothing reaches the bank.
 import { answerPortal, LOANS, LOANS_DATA, LOGIN_AGAIN, ORIGIN, PORTAL, seenRoutes, shell, signedIn, signedInPage } from "../../testing/mockBankPortal";
 
@@ -123,6 +123,32 @@ async function discover(portal: string) {
   return { result, progress, requested, lines, seen };
 }
 
+describe("diagnoseDepartment — why a department was missing from the menu", () => {
+  const base = `${PORTAL}#/Online/Home`;
+  const links = [
+    ["/wps/myportal/FibiMenu/Online/OnLoans/AuthLoansDetails/!ut/p/z1/04_Sj9", "הלוואות"],
+    ["#/Online/OnLoansAndMortgages/LoansMngment", "הלוואות ומשכנתאות"],
+    ["#/Online/OnLoans/LoanRequest", "בקשת הלוואה"],
+    ["#/Online/OnCurrentAccount/AccountBalance", "הלוואות"],
+    ["#/Online/OnStandingOrders/AuthStandingOrders", "הוראות קבע"],
+  ];
+
+  it("names the rule that dropped each menu link — counts only, no part of a link", () => {
+    expect(diagnoseDepartment([{ base, links }], "loans", 40)).toEqual({ links: 40, labelled: 4, rejects: { STATE: 1, WORD: 1, ACTION: 1, NOUN: 1 } });
+    expect(diagnoseDepartment([{ base, links }], "standing_orders", 40)).toEqual({ links: 40, labelled: 1, rejects: {} });
+  });
+
+  it("ignores a malformed link and counts across frames", () => {
+    expect(diagnoseDepartment([{ base, links: [...links, ["#/x"], [1, "הלוואות"], "הלוואות"] }, { base, links: links.slice(0, 1) }], "loans", 0))
+      .toEqual({ links: 0, labelled: 5, rejects: { STATE: 2, WORD: 1, ACTION: 1, NOUN: 1 } });
+  });
+
+  it("finds the same target menuTargets does, so a diagnosis never disagrees with the move", () => {
+    expect([...menuTargets([[`#/${LOANS}`, "הלוואות"]], base).keys()]).toEqual(["loans"]);
+    expect(diagnoseDepartment([{ base, links: [[`#/${LOANS}`, "הלוואות"]] }], "loans", 1).rejects).toEqual({});
+  });
+});
+
 describe("discoverDepartments (official window, discovery run)", () => {
   it("visits only the menu's verified department pages, stops on what it must, and reads nothing of hers", async () => {
     const { result, progress, requested, lines, seen } = await discover(shell());
@@ -141,6 +167,9 @@ describe("discoverDepartments (official window, discovery run)", () => {
       "dept cards missing HTTP_STATUS",
       "dept standing_orders menu route Online/OnStandingOrders/AuthStandingOrders",
       "dept standing_orders missing REDIRECT",
+      // "הזמנת פנקס שיקים" is an action; "javascript:openCheques()" is not a menu link, so it is never read.
+      "dept cheques entries=1",
+      "dept cheques reject ACTION=1",
       "dept cheques missing NOT_IN_MENU",
       "dept deposits menu route Online/OnDeposits/AuthDeposits",
       "dept deposits missing REDIRECT",
@@ -272,6 +301,29 @@ describe("discoverDepartments limited to the loans department", () => {
     const { visits, seen } = await loansOnly(shell().replace(`<a href="#/${LOANS}">הלוואות ומשכנתאות</a>`, ""));
     expect(visits).toEqual({ loans: "NOT_IN_MENU" });
     expect(seen).toEqual([]);
+  }, 60_000);
+
+  // Sync 6938 (2026-11-21): the real site said NOT_IN_MENU and nothing more, because the follow-up dropped every line.
+  it("with NOT_IN_MENU, says what the menu held instead, in lines the probe log accepts, and still moves nowhere", async () => {
+    const portal = shell().replace(`<a href="#/${LOANS}">הלוואות ומשכנתאות</a>`,
+      `<a href="/wps/myportal/FibiMenu/Online/OnLoans/AuthLoansDetails/!ut/p/z1/04_Sj9">הלוואות ומשכנתאות</a>`
+      + `<ul style="display:none"><li><a href="#/Online/OnLoans/LoansMngment">הלוואות</a></li></ul><a href="javascript:void(0)">משכנתא</a>`
+      // §7 A reads menu links only: a script link and a button are not read, so they are not counted at all.
+      + `<button type="button">הלוואות</button>`);
+    const { page, requested } = await signedInPage(browser, portal);
+    const lines: string[] = [];
+    let menu: unknown;
+    const visits = await discoverDepartments(page, { only: ["loans"], write: (line) => lines.push(line), attribute: () => {}, signedIn, deadline: Date.now() + 60_000, gapMs: 0, menuWaitMs: 0,
+      diagnosed: (_department, diagnosis) => { menu = diagnosis; } });
+    await page.close();
+    expect(Object.fromEntries(visits)).toEqual({ loans: "NOT_IN_MENU" });
+    expect(seenRoutes(requested)).toEqual([]);
+    // The mock's own "הלוואה 12-345678" (digits) and "בקשת הלוואה" (an action) count too.
+    expect(menu).toEqual({ links: 12, labelled: 4, rejects: { STATE: 2, ACTION: 1, WORD: 1 } });
+    expect(lines).toEqual(expect.arrayContaining(["dept loans entries=4", "dept loans reject STATE=2 ACTION=1 WORD=1", "dept loans missing NOT_IN_MENU"]));
+    expect(lines.join("\n")).not.toMatch(/mngment|Mngment|!ut|04_Sj9/);
+    for (const line of lines) expect(PROBE_LINE.test(line), line).toBe(true);
+    expect(requested.some((url) => url.includes("/__event/")), "no click, key or input on her page").toBe(false);
   }, 60_000);
 
   it("a full discovery pass returns the same verdicts its lines state", async () => {

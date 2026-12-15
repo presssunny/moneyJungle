@@ -4,11 +4,14 @@ import { importSessionRoutes } from "./modules/imports/importSession.routes";
 import cors from "cors";
 import express from "express";
 import { env } from "./config/env";
+import { prisma } from "./config/database";
+import { drainMiddleware, readiness, readyHandler, requestIdMiddleware } from "./lifecycle";
 import { allowedOrigin, checkOrigin } from "./middlewares/origin.middleware";
 import { errorMiddleware, notFoundMiddleware } from "./middlewares/error.middleware";
 import { rateLimit } from "./middlewares/rateLimit.middleware";
 import { securityHeaders } from "./middlewares/securityHeaders.middleware";
 import { activityRecorder } from "./modules/activity/activity.middleware";
+import { notifications } from "./modules/alerts/notifications.service";
 import { activityRoutes } from "./modules/activity/activity.routes";
 import { alertsRoutes } from "./modules/alerts/alerts.routes";
 import { bankRoutes } from "./modules/bank/bank.routes";
@@ -40,21 +43,35 @@ const app = express();
 // Trust the reverse-proxy hop so req.ip reflects the real client (rate limiting).
 app.set("trust proxy", env.TRUST_PROXY === "loopback" ? "loopback" : false);
 
-// CORS: restrict to an explicit allow-list when CORS_ORIGIN is set, else allow all (dev).
+// Every request gets a log id; while shutting down, every new request except health/ready is refused and running
+// requests finish.
+app.use(requestIdMiddleware);
+app.use(drainMiddleware);
+
+// CORS: in production only PUBLIC_ORIGIN; in development also CORS_ORIGIN and local origins (origin.middleware.ts).
 app.use(cors({ origin: (origin, callback) => callback(null, !origin || allowedOrigin(origin)), credentials: true }));
 
 app.use(securityHeaders);
 app.use("/api", checkOrigin);
 app.use(express.json({ limit: "1mb" }));
 
+// Liveness: the process answers. Unchanged.
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, service: "monthly-finance-planner" });
 });
+// Readiness (M9.2): the database answers SELECT 1 within READY_TIMEOUT_MS and the process is not shutting down.
+readiness.configure(() => prisma.$queryRaw`SELECT 1`, env.READY_TIMEOUT_MS);
+app.get("/api/ready", readyHandler);
 
 // Throttle gate login to slow brute-force against the shared password.
 app.use("/api/gate/login", rateLimit({ windowMs: 15 * 60 * 1000, max: 10 }));
 
 app.use("/api", activityRecorder);
+// Any successful change (import, classification, allocation, reminder…) makes the next alert scan run, not throttle.
+app.use("/api", (req, res, next) => {
+  if (req.method !== "GET") res.on("finish", () => { if (res.statusCode < 400 && req.userId) notifications.invalidate(req.userId); });
+  next();
+});
 app.use("/api/gate", gateRoutes);
 app.use("/api/activity", activityRoutes);
 app.use("/api/search", searchRoutes);

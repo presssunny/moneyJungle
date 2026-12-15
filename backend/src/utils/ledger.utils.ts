@@ -1,11 +1,30 @@
 import { round2 } from "./money.utils";
 
-/** A month narrowed by optional inclusive from/to days; never wider than the month. */
-export function ledgerRange(start: Date, end: Date, from?: string, to?: string) {
-  const lower = from && new Date(from) > start ? new Date(from) : start;
-  const upperExclusive = to ? new Date(new Date(to).getTime() + 86400000) : end;
-  return { gte: lower, lt: upperExclusive < end ? upperExclusive : end };
+export type LedgerPeriodQuery = { year?: number; month?: number; period?: "month" | "year" | "all"; from?: string; to?: string };
+export type EffectiveRange = { kind: "month" | "year" | "all" | "range"; from: string | null; to: string | null };
+const DAY = 86400000;
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+
+/**
+ * The one period both ledgers read (P0). A custom from/to IS the period — it overrides the selected month, both days
+ * inclusive; a missing `from` means "from the first record", a missing `to` "through the last". Without a custom range:
+ * `period=year` is the selected month's calendar year, `period=all` every record, otherwise the selected month.
+ * Returns the Prisma date filter and the effective range to show her (to inclusive; null = open end).
+ */
+export function ledgerPeriod(year: number, month: number, query: LedgerPeriodQuery): { where: { gte?: Date; lt?: Date }; range: EffectiveRange } {
+  if (query.from || query.to) {
+    const where = { ...(query.from ? { gte: new Date(query.from) } : {}), ...(query.to ? { lt: new Date(new Date(query.to).getTime() + DAY) } : {}) };
+    return { where, range: { kind: "range", from: query.from ?? null, to: query.to ?? null } };
+  }
+  if (query.period === "all") return { where: {}, range: { kind: "all", from: null, to: null } };
+  const start = new Date(Date.UTC(year, query.period === "year" ? 0 : month - 1, 1));
+  const end = new Date(Date.UTC(query.period === "year" ? year + 1 : year, query.period === "year" ? 0 : month, 1));
+  return { where: { gte: start, lt: end }, range: { kind: query.period === "year" ? "year" : "month", from: iso(start), to: iso(new Date(end.getTime() - DAY)) } };
 }
+
+/** A reversed custom range is an error she must see, never an empty result. */
+export const rangeInOrder = (q: { from?: string; to?: string }) => !(q.from && q.to && q.from > q.to);
+export const REVERSED_RANGE_MESSAGE = "תאריך ההתחלה מאוחר מתאריך הסיום";
 
 export interface LedgerKey { source: string; id: number; date: Date; amount: number }
 

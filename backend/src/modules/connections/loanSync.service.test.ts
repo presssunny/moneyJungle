@@ -77,6 +77,12 @@ describe("followUpStages", () => {
   ])("%s", (_case, extras, expected) => {
     expect(stages(true, "official_window", extras)).toEqual(expected);
   });
+
+  it("a NOT_IN_MENU stage carries the menu counts, so the message can say why", () => {
+    const menu = { links: 40, labelled: 3, rejects: { STATE: 2, ACTION: 1 } };
+    const extras = { errors: [], followUp: { department: "NOT_IN_MENU", details: "NOT_RUN", menu } } as ScrapeExtras;
+    expect(followUpStages(true, "official_window", extras)[0]).toEqual({ stage: "loans_department", state: "failed", code: "NOT_IN_MENU", menu });
+  });
 });
 
 describe("the parent's loan decision and the loan-schedule imports", () => {

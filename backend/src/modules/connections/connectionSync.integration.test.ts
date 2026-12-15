@@ -853,8 +853,9 @@ describe("loans after the checking account", () => {
   // A monthly debit in the checking rows is inferred, never verified; the bank's own pages stay blocked (§7).
   it("reports standing orders inferred from the checking rows, the bank's pages as not collected, and imports nothing twice on a re-sync", async () => {
     const connection = await officialConnection();
-    // The same day of the last three months, inside the first sync's 90 days.
-    const monthsBack = (n: number) => { const d = new Date(); d.setUTCDate(Math.min(d.getUTCDate(), 28) - 1); d.setUTCMonth(d.getUTCMonth() - n); return at(d.toISOString().slice(0, 10)); };
+    // The same day of the last three months, inside the first sync's 90 days. Midday UTC is that same day in
+    // Israel in summer and winter alike (`at` assumes UTC+3: on the 1st in winter it lands in the month before).
+    const monthsBack = (n: number) => { const d = new Date(); d.setUTCDate(Math.max(Math.min(d.getUTCDate(), 28) - 1, 1)); d.setUTCMonth(d.getUTCMonth() - n); return `${d.toISOString().slice(0, 10)}T09:00:00.000Z`; };
     const rows = [0, 1, 2].map((n) => txn("חברת החשמל", -120, { date: monthsBack(n) }));
     const again = () => sync(connection.id, loansFactory(rows.map((r) => ({ ...r })), reported("NOT_NEEDED", "NOT_RUN")).factory);
     const done = await again();

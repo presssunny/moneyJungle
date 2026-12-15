@@ -2,10 +2,12 @@ import { invalidateImportSessions } from "../imports/importLifecycle.service";
 import type { PreviewRow } from "../imports/importRows.service";
 import { prisma, withFinancialTransaction, afterFinancialCommit } from "../../config/database";
 import { ApiError } from "../../utils/ApiError";
+import { invalidateBrokenSettlements } from "../cardSettlement/settlementGuard.service";
 import { accountBalanceService } from "../bank/accountBalance.service";
 import { reconciliationService } from "../bank/reconciliation.service";
 import { loanLifecycleService } from "../loans/loanLifecycle.service";
 import { documentStorage } from "./documentStorage.service";
+import { logError } from "../../utils/safeLog";
 
 const DOCUMENT_ROWS_PAGE_SIZE = 50;
 /** Hebrew label for what became of a recognized row, mirroring the in-session review screen. */
@@ -126,6 +128,7 @@ async function rollbackCreditReport(
     // Gone already (deleted from the credit tab) is the end state the user asked
     // for, so mark the document rather than fail on a difference she cannot see.
     if (creditImport) await db.creditImport.delete({ where: { id: creditImport.id } });
+    await invalidateBrokenSettlements(db, userId, "credit_document_rolled_back");
     await db.document.update({
       where: { id: documentId },
       data: { status: "rolled_back", note: `בוטל — נמחקו ${removedTransactions} עסקאות אשראי` },
@@ -246,6 +249,8 @@ async function rollbackBankStatement(
     // which deletes an orphan) — a debt whose paperwork was undone is still owed.
     for (const plan of reopenPlans) await loanLifecycleService.reopen(db, plan);
     await db.bankStatementImport.delete({ where: { id: statement.id } });
+    // Its bank lines and their expenses are gone: a card-settlement match on any of them goes stale here (C2).
+    await invalidateBrokenSettlements(db, userId, "bank_document_rolled_back");
     await db.document.update({
       where: { id: documentId },
       data: { status: "rolled_back", note: `בוטל — נמחקו ${doomed.length} תנועות בנק` },
@@ -334,7 +339,7 @@ export const documentsService = {
       return document.id;
     } catch (error) {
       if(input.required) throw error;
-      console.warn("[מרכז מסמכים] לא הצלחנו לרשום את המסמך — הייבוא עצמו הצליח", error);
+      logError("[מרכז מסמכים] לא הצלחנו לרשום את המסמך — הייבוא עצמו הצליח", error);
     }
   },
 

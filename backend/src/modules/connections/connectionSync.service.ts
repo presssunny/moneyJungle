@@ -15,6 +15,7 @@ import type { ScraperFactory, ScraperRun } from "./scraperAdapter";
 import { createIsolatedScraper, redactLog, sweepStaleRuns } from "./scraperIsolation";
 import { BROWSER_CLOSED, BROWSER_LAUNCH, BROWSER_TAB_CLOSED, PROBE_DONE } from "./scraperLaunch";
 import { BLOCKING_ERRORS, retryBlock } from "./syncPolicy";
+import { logError } from "../../utils/safeLog";
 
 const FIRST_SYNC_DAYS = 90;
 const APPROVAL_WAIT_MS = 180_000;
@@ -243,7 +244,7 @@ async function run(userId: number, connection: ConnectionRow, syncId: number, fa
     const cards = provider.kind === "card" ? await prisma.creditCard.findMany({ where: { userId }, select: { id: true, lastFour: true } }) : [];
     const known = provider.kind === "bank"
       ? [await bankTarget(connection.bankAccountId!, "חשבון הבנק")]
-      : await Promise.all(cards.map((c) => cardTarget(c.id, `כרטיס ${c.lastFour}`)));
+      : await Promise.all(cards.map((c) => cardTarget(c.id, `כרטיס ${c.lastFour ?? "ללא ספרות ידועות"}`)));
     const carried = await carriedPending(connection.id);
     const defaultTimeout = method === "password" && provider.approvalHint ? APPROVAL_WAIT_MS : PAGE_WAIT_MS;
     const scraper = await factory({
@@ -260,7 +261,7 @@ async function run(userId: number, connection: ConnectionRow, syncId: number, fa
         ? [method === "official_window" ? "awaiting_user" : "awaiting_bank", new Date(Date.now() + (method === "official_window" ? OFFICIAL_LOGIN_WAIT_MS : defaultTimeout))]
         : type === "LOGIN_SUCCESS" ? ["fetching", null] : null;
       if (next) reached = next[0];
-      if (next) progress = progress.then(() => setPhase(syncId, ...next)).catch((error: unknown) => console.error("[סנכרון] עדכון מצב נכשל", error));
+      if (next) progress = progress.then(() => setPhase(syncId, ...next)).catch((error: unknown) => logError("[סנכרון] עדכון מצב נכשל", error));
     });
     const result = await scraper.scrape(credentials);
     await progress;
@@ -378,7 +379,7 @@ export const connectionSync = {
       .catch((error: unknown) => console.error("[סנכרון] כשל לא צפוי", redactLog(error instanceof Error ? error.stack ?? error.message : String(error))))
       .finally(async () => {
         active.delete(connectionId);
-        await releaseLock(connectionId, claimedAt).catch((error: unknown) => console.error("[סנכרון] שחרור נעילה נכשל", error));
+        await releaseLock(connectionId, claimedAt).catch((error: unknown) => logError("[סנכרון] שחרור נעילה נכשל", error));
       });
     return { sync, done };
   },

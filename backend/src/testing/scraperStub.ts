@@ -74,6 +74,9 @@ async function loansFollowUp(options: StubOptions, checking: object, credentials
   const followUp = (details: string, name = department) => ({ department: name, details });
   if (decision.timedOut) return { ...checking, extras: { followUp: followUp("NOT_RUN", "NO_DECISION") } };
   if (!decision.loans) return { ...checking, extras: { followUp: followUp("NOT_RUN", "NOT_NEEDED") } };
+  if (department === "NOT_IN_MENU" && credentials.menuLines === "yes") {
+    return { ...checking, extras: { followUp: { ...followUp("NOT_RUN"), menu: { links: 40, labelled: 3, rejects: { STATE: 2, ACTION: 1 } } } } };
+  }
   if (department !== "landed") return { ...checking, extras: { followUp: followUp("NOT_RUN") } };
   const scenario = isFakeLoanScenario(credentials.loans) ? credentials.loans : "not-approved";
   const answer = await fakeLoanAnswer(scenario).catch(() => null);

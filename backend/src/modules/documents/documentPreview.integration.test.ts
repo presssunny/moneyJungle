@@ -12,7 +12,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "../../config/database";
 import { env } from "../../config/env";
-import { hasFixture } from "../../testing/fixtures";
+import { creditFixtureAnswers, hasFixture } from "../../testing/fixtures";
 import { creditService } from "../credit/credit.service";
 import { importSessions } from "../imports/importSession.service";
 import { documentsService } from "./documents.service";
@@ -49,10 +49,10 @@ describe.skipIf(!hasFixture("creditStatement"))("מה זוהה מהקובץ, ל�
   it("שורות המסמך תואמות בדיוק את מה שסימן תהליך הקליטה האמיתי", async ({ skip }) => {
     if (!dbUp) skip("MariaDB אינו זמין — יש להריץ bash backend/start-db.sh");
     const user = await prisma.user.create({ data: { name: `${TEST_USER_PREFIX}real`, email: `${crypto.randomUUID()}@example.test` } });
-    const card = await prisma.creditCard.create({ data: { userId: user.id, name: "test", issuer: "test", lastFour: "1234" } });
+    const { answers } = await creditFixtureAnswers(user.id, (data) => prisma.creditCard.create({ data })); // one card per source card group (M8)
     const buffer = await readFile(path.join(process.cwd(), "tests/fixtures/credit-statement.xlsx"));
 
-    const session = await importSessions.create(user.id, "credit-statement.xlsx", buffer, { kind: "credit", cardId: card.id });
+    const session = await importSessions.create(user.id, "credit-statement.xlsx", buffer, answers);
     const committed = await importSessions.commit(user.id, session.id, session.version);
     const { documentId, creditImportId } = committed.result as { documentId: number; creditImportId: number };
     await creditService.confirmImport(user.id, creditImportId);
@@ -81,9 +81,9 @@ describe.skipIf(!hasFixture("creditStatement"))("מה זוהה מהקובץ, ל�
   it("עמוד שני מחזיר שורות שונות מעמוד ראשון כשיש יותר מדף אחד", async ({ skip }) => {
     if (!dbUp) skip("MariaDB אינו זמין — יש להריץ bash backend/start-db.sh");
     const user = await prisma.user.create({ data: { name: `${TEST_USER_PREFIX}paged`, email: `${crypto.randomUUID()}@example.test` } });
-    const card = await prisma.creditCard.create({ data: { userId: user.id, name: "test", issuer: "test", lastFour: "1234" } });
+    const { answers } = await creditFixtureAnswers(user.id, (data) => prisma.creditCard.create({ data })); // one card per source card group (M8)
     const buffer = await readFile(path.join(process.cwd(), "tests/fixtures/credit-statement.xlsx"));
-    const session = await importSessions.create(user.id, "credit-statement.xlsx", buffer, { kind: "credit", cardId: card.id });
+    const session = await importSessions.create(user.id, "credit-statement.xlsx", buffer, answers);
     const committed = await importSessions.commit(user.id, session.id, session.version);
     const { documentId } = committed.result as { documentId: number };
 

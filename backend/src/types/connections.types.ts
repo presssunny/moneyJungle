@@ -1,4 +1,4 @@
-import type { DepartmentStop, ReadableDepartment } from "../modules/connections/siteDepartments"; // type-only, as probeLog does
+import type { DepartmentStop, MenuDiagnosis, ReadableDepartment } from "../modules/connections/siteDepartments"; // type-only, as probeLog does
 
 export type ConnectionKind = "bank" | "card";
 export type ConnectionProvider = "beinleumi" | "visaCal" | "max" | "isracard";
@@ -84,6 +84,8 @@ export interface DepartmentFollowUp {
   details: LoanDetailsResult;
   /** With READ: table rows the worker could not place (a count, never their content). */
   rejected?: number;
+  /** With NOT_IN_MENU: what the bank's menu held instead, as counts (siteDiscovery.diagnoseDepartment). */
+  menu?: MenuDiagnosis;
 }
 /** What the worker's follow-up did. Counts and codes only, never a value read from the page. */
 export interface LoanFollowUpReport extends DepartmentFollowUp { standingOrders?: DepartmentFollowUp; }
@@ -182,6 +184,8 @@ export interface SyncStage {
   count?: number;
   /** With ROWS_UNRECOGNIZED: rows of the bank's table the worker could not place (a count only). */
   rejected?: number;
+  /** With NOT_IN_MENU: what the bank's menu held instead (counts only), so the message can say why. */
+  menu?: MenuDiagnosis;
 }
 /** Her view of a stage; never stored — the API computes it (syncStageStatus.ts), so old syncs get it too. */
 export type SyncStageStatus = "done" | "not_needed" | "failed" | "unavailable" | "blocked" | "awaiting_approval";
