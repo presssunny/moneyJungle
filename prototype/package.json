@@ -1,0 +1,12 @@
+{
+  "name": "moneyjungle-prototype",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "verify": "node scripts/verify.mjs"
+  }
+}
