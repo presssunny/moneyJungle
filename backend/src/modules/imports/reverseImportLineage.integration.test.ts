@@ -5,6 +5,7 @@ import path from "node:path";
 import * as XLSX from "xlsx";
 import { afterAll, beforeAll, beforeEach, afterEach, describe, expect, it } from "vitest";
 import { prisma, withFinancialTransaction } from "../../config/database";
+import { creditFixtureAnswers } from "../../testing/fixtures";
 import { env } from "../../config/env";
 import { importSessions } from "./importSession.service";
 import { importRows } from "./importRows.service";
@@ -50,9 +51,9 @@ describe("reverse import lineage: financial record -> ImportRow -> ImportSession
   });
 
   it("traces a newly imported credit transaction back to its session and source file", async () => {
-    const card = await prisma.creditCard.create({ data: { userId, name: "test", issuer: "test", lastFour: "1234" } });
+    const { answers } = await creditFixtureAnswers(userId, (data) => prisma.creditCard.create({ data })); // one card per source card group (M8)
     const buffer = await readFile(path.join(process.cwd(), "tests/fixtures/credit-statement.xlsx"));
-    const session = await importSessions.create(userId, "traced-credit.xlsx", buffer, { kind: "credit", cardId: card.id });
+    const session = await importSessions.create(userId, "traced-credit.xlsx", buffer, answers);
     const committed = await importSessions.commit(userId, session.id, session.version);
     await creditService.confirmImport(userId, (committed.result as { creditImportId: number }).creditImportId);
     const row = await prisma.creditTransaction.findFirstOrThrow({ where: { userId, importRowId: { not: null } } });

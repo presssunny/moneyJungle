@@ -13,11 +13,27 @@ import { round2 } from "../../utils/money.utils";
 const COLUMN_PATTERNS: Array<{ key: ColumnKey; pattern: RegExp }> = [
   { key: "paymentNumber", pattern: /מספר\s*תשלום/ },
   { key: "paymentDate", pattern: /תאריך\s*תשלום/ },
-  { key: "principal", pattern: /סכום\s*תשלום\s*קרן/ },
-  { key: "interest", pattern: /סכום\s*תשלום\s*ריבית/ },
-  { key: "total", pattern: /סה["״']?כ\s*לתשלום/ },
-  { key: "balanceAfter", pattern: /יתרה\s*לאחר/ },
+  // The newer export names them "תשלום קרן" … "יתרת קרן חדשה"; anchored so "הצמדה לקרן" or
+  // "תשלום על חשבון ריבית נצברת" can never be read as principal or interest.
+  { key: "principal", pattern: /סכום\s*תשלום\s*קרן|^תשלום\s*קרן$/ },
+  { key: "interest", pattern: /סכום\s*תשלום\s*ריבית|^תשלום\s*ריבית$/ },
+  { key: "total", pattern: /סה["״']?כ\s*לתשלום|^תשלום\s*שוטף$/ },
+  { key: "balanceAfter", pattern: /יתרה\s*לאחר|^יתרת\s*קרן\s*חדשה$/ },
 ];
+
+/**
+ * Columns the newer export adds. The rate is kept as printed; every other one is a charge or balance the schedule
+ * table cannot store, so a nonzero value stops the import rather than vanishing from the figures.
+ */
+const EXTRA_PATTERNS: Array<{ key: string; label: string; pattern: RegExp }> = [
+  { key: "rate", label: "אחוז ריבית", pattern: /^אחוז\s*ריבית$/ },
+  { key: "indexPrincipal", label: "הצמדה לקרן", pattern: /^הצמדה\s*לקרן$/ },
+  { key: "indexInterest", label: "הצמדה לריבית", pattern: /^הצמדה\s*לריבית$/ },
+  { key: "fees", label: "דמי גביה", pattern: /^דמי\s*גבי[יה]+$/ },
+  { key: "accruedBalance", label: "יתרת ריבית נצברת", pattern: /^יתרת\s*ריבית\s*נצברת$/ },
+  { key: "accruedPayment", label: "תשלום על חשבון ריבית נצברת", pattern: /^תשלום\s*על\s*חשבון\s*ריבית\s*נצברת$/ },
+];
+const AGORA = 0.011;
 
 type ColumnKey = "paymentNumber" | "paymentDate" | "principal" | "interest" | "total" | "balanceAfter";
 
@@ -29,6 +45,10 @@ export interface ScheduleRow {
   interest: number;
   total: number;
   balanceAfter: number;
+  /** The sheet row as the bank printed it (1-based). */
+  sourceRow: number;
+  /** The bank left the final balance blank; it is 0 only because the previous balance minus this principal is 0. */
+  balanceDerived?: true;
 }
 
 export interface ParsedSchedule {
@@ -49,6 +69,8 @@ export interface ParsedSchedule {
   /** Regular instalment (the modal `total`; the final row is usually a few ₪ more). */
   monthlyPayment: number;
   annualInterestRate: number;
+  /** "printed": the file states the rate; "derived": recovered from interest ÷ balance (older exports). */
+  annualInterestRateSource: "printed" | "derived";
   /** Total payments in the loan's life = last payment number. */
   totalPayments: number;
   /** Payments already made = first listed payment number − 1. */
@@ -76,6 +98,8 @@ export interface ParsedSchedule {
     principalSumMatchesBalance: boolean;
     principalSum: number;
     rateSpreadPpm: number;
+    /** null when the file has no summary row. */
+    summaryRowMatches: boolean | null;
   };
 }
 
@@ -111,7 +135,10 @@ function readSheet(buffer: Buffer): {
   header: string[];
   grid: unknown[][];
   columns: Record<ColumnKey, number>;
+  extras: Array<{ key: string; label: string; index: number }>;
   headerRowIndex: number;
+  /** 0-based sheet row of grid[0]: the sheet's used range may start below row 1. */
+  firstSheetRow: number;
 } {
   let workbook: XLSX.WorkBook;
   try {
@@ -155,18 +182,24 @@ function readSheet(buffer: Buffer): {
     .slice(0, headerRowIndex)
     .map((row) => row.map((cell) => String(cell ?? "").trim()).filter(Boolean).join(" "))
     .filter(Boolean);
+  const extras = EXTRA_PATTERNS.flatMap(({ key, label, pattern }) => {
+    const index = (grid[headerRowIndex] ?? []).findIndex((cell) => pattern.test(String(cell ?? "").trim()));
+    return index === -1 ? [] : [{ key, label, index }];
+  });
+  const firstSheetRow = XLSX.utils.decode_range(sheet["!ref"] ?? "A1").s.r;
 
-  return { header, grid, columns: columns as Record<ColumnKey, number>, headerRowIndex };
+  return { header, grid, columns: columns as Record<ColumnKey, number>, extras, headerRowIndex, firstSheetRow };
 }
 
 export function parseLoanSchedule(buffer: Buffer): ParsedSchedule {
-  const { header, grid, columns, headerRowIndex } = readSheet(buffer);
+  const { header, grid, columns, extras, headerRowIndex, firstSheetRow } = readSheet(buffer);
   const headerText = header.join(" | ");
 
   const loanNumber = firstMatch(headerText, /מספר\s*הלוו?אה[:\s]+(\d+)/);
   const trackNumber = firstMatch(headerText, /סוג\s*הלוו?אה[:\s]+(\d+)/);
   const accountNumber = firstMatch(headerText, /חשבון[:\s]+([\d-]+)/);
-  const exportedAt = firstMatch(headerText, /תאריך[:\s]+(\d{1,2}\/\d{1,2}\/\d{4})/);
+  // "תאריך: 01/02/2026" in the older export, "תאריך הפקה 03.12.2026" in the newer one.
+  const exportedAt = firstMatch(headerText, /תאריך(?:\s*הפקה)?[:\s]+(\d{1,2}[./]\d{1,2}[./]\d{4})/);
   // The product name ("הל.קהלי מטרה") is printed on its own line directly under
   // the track code. Anchoring to that line matters: picking the first
   // colon-less Hebrew line instead would return the sheet title "לוח סילוקין".
@@ -176,31 +209,77 @@ export function parseLoanSchedule(buffer: Buffer): ParsedSchedule {
       ? null
       : (header.slice(trackCodeLine + 1).find((line) => line.length > 0 && !line.includes(":")) ?? null);
 
+  const fail = (message: string): never => { throw new ScheduleParseError(`${message} לא נוסף דבר.`); };
+  const blank = (value: unknown) => String(value ?? "").trim() === "";
   const rows: ScheduleRow[] = [];
+  const summaries: Array<{ sourceRow: number; total: number; principal: number; interest: number }> = [];
+  const charges = new Set<string>();
+  let printedRate: number | null = null;
   for (let i = headerRowIndex + 1; i < grid.length; i += 1) {
     const raw = grid[i] ?? [];
-    const paymentDate = parseScheduleDate(raw[columns.paymentDate]);
-    const paymentNumber = num(raw[columns.paymentNumber]);
-    if (paymentDate === null || !Number.isFinite(paymentNumber)) continue; // spacer / footer row
+    const sourceRow = firstSheetRow + i + 1;
+    const numberCell = raw[columns.paymentNumber];
+    const dateCell = raw[columns.paymentDate];
+    const paymentNumber = num(numberCell);
+    const paymentDate = parseScheduleDate(dateCell);
+    if (!Number.isFinite(paymentNumber) && paymentDate === null) continue; // spacer / footer text
+    // The bank's closing summary: numbered 0 with no date. Its amounts are checked against the payments below.
+    if (paymentNumber === 0 && blank(dateCell)) {
+      summaries.push({ sourceRow, total: num(raw[columns.total]), principal: num(raw[columns.principal]), interest: num(raw[columns.interest]) });
+      continue;
+    }
+    if (!Number.isInteger(paymentNumber) || paymentNumber < 1 || paymentDate === null) fail(`שורה ${sourceRow} בלוח: מספר התשלום או התאריך אינם תקינים.`);
 
     const principal = num(raw[columns.principal]);
     const interest = num(raw[columns.interest]);
-    const balanceAfter = num(raw[columns.balanceAfter]);
-    const totalRaw = num(raw[columns.total]);
-    if (![principal, interest, balanceAfter].every(Number.isFinite)) continue;
-
+    if (!Number.isFinite(principal) || !Number.isFinite(interest)) fail(`שורה ${sourceRow} בלוח: חסר סכום קרן או ריבית.`);
+    const balanceCell = raw[columns.balanceAfter];
+    const balanceAfter = blank(balanceCell) ? NaN : num(balanceCell);
+    if (!blank(balanceCell) && !Number.isFinite(balanceAfter)) fail(`שורה ${sourceRow} בלוח: היתרה אינה מספר.`);
+    const totalRaw = columns.total === undefined || blank(raw[columns.total]) ? NaN : num(raw[columns.total]);
+    for (const extra of extras) {
+      const value = raw[extra.index];
+      if (blank(value)) continue;
+      if (extra.key === "rate") { const rate = num(String(value).replace("%", "")); if (printedRate === null && Number.isFinite(rate)) printedRate = rate; continue; }
+      if (num(value) !== 0) charges.add(extra.label);
+    }
     rows.push({
-      paymentNumber,
-      paymentDate,
-      principal: round2(principal),
-      interest: round2(interest),
+      paymentNumber, paymentDate: paymentDate!, principal: round2(principal), interest: round2(interest),
       total: round2(Number.isFinite(totalRaw) ? totalRaw : principal + interest),
-      balanceAfter: round2(balanceAfter),
+      balanceAfter: Number.isFinite(balanceAfter) ? round2(balanceAfter) : NaN, sourceRow,
     });
   }
 
   if (rows.length === 0) throw new ScheduleParseError("לא נמצאו שורות תשלום בקובץ");
   rows.sort((a, b) => a.paymentNumber - b.paymentNumber);
+
+  // --- Every figure must hold together; nothing is skipped or guessed ---
+  if (charges.size) fail(`הלוח כולל ${[...charges].join(", ")} — סכומים שלוח התשלומים במערכת עוד לא שומר. כדי לא להשמיט אותם הקובץ לא יובא.`);
+  rows.forEach((row, i) => {
+    const previous = rows[i - 1];
+    if (previous && row.paymentNumber !== previous.paymentNumber + 1) fail(`מספרי התשלומים בלוח אינם רציפים (${previous.paymentNumber} ואחריו ${row.paymentNumber}).`);
+    if (previous && row.paymentDate <= previous.paymentDate) fail(`תאריכי התשלום בלוח אינם עולים (שורה ${row.sourceRow}).`);
+    if (Math.abs(row.total - (row.principal + row.interest)) > AGORA) fail(`שורה ${row.sourceRow} בלוח: תשלום שוטף של ${row.total} אינו קרן ועוד ריבית (${round2(row.principal + row.interest)}).`);
+    if (Number.isNaN(row.balanceAfter) && i < rows.length - 1) fail(`שורה ${row.sourceRow} בלוח: חסרה יתרה לפני התשלום האחרון.`);
+  });
+  const last0 = rows[rows.length - 1]!;
+  if (Number.isNaN(last0.balanceAfter)) {
+    // A blank final balance is 0 only when the previous balance minus the last principal is exactly 0.
+    const previous = rows[rows.length - 2];
+    if (!previous || Math.abs(previous.balanceAfter - last0.principal) > 0.005) fail("היתרה אחרי התשלום האחרון חסרה, והיתרה שלפניו פחות הקרן האחרונה אינה 0.");
+    last0.balanceAfter = 0;
+    last0.balanceDerived = true;
+  }
+  rows.forEach((row, i) => {
+    const previous = rows[i - 1];
+    if (previous && Math.abs(previous.balanceAfter - row.principal - row.balanceAfter) > AGORA) fail(`שורה ${row.sourceRow} בלוח: היתרה אינה היתרה הקודמת פחות הקרן.`);
+  });
+  if (summaries.length > 1) fail("בלוח יותר משורת סיכום אחת.");
+  const sums = { total: round2(rows.reduce((a, r) => a + r.total, 0)), principal: round2(rows.reduce((a, r) => a + r.principal, 0)), interest: round2(rows.reduce((a, r) => a + r.interest, 0)) };
+  const summary = summaries[0];
+  if (summary && (["total", "principal", "interest"] as const).some((k) => !(Math.abs(summary[k] - sums[k]) <= AGORA))) {
+    fail(`שורת הסיכום בלוח (שורה ${summary.sourceRow}) אינה תואמת לסכום התשלומים.`);
+  }
 
   const first = rows[0]!;
   const last = rows[rows.length - 1]!;
@@ -226,7 +305,8 @@ export function parseLoanSchedule(buffer: Buffer): ParsedSchedule {
   const monthlyRate = rates.length > 0 ? rates.reduce((a, b) => a + b, 0) / rates.length : 0;
   const rateSpreadPpm =
     rates.length > 1 ? round2((Math.max(...rates) - Math.min(...rates)) * 1e6) : 0;
-  const annualInterestRate = round2(monthlyRate * 1200);
+  // A printed rate is kept as the bank states it; deriving one assumes a calculation method the file may not use.
+  const annualInterestRate = printedRate ?? round2(monthlyRate * 1200);
 
   // The last instalment is usually a few shekels larger (it clears the rounding),
   // so the regular payment is taken from the first row, not from an average.
@@ -260,6 +340,7 @@ export function parseLoanSchedule(buffer: Buffer): ParsedSchedule {
     currentBalance,
     monthlyPayment,
     annualInterestRate,
+    annualInterestRateSource: printedRate === null ? "derived" : "printed",
     totalPayments: last.paymentNumber,
     paymentsMade,
     paymentsRemaining: rows.length,
@@ -272,6 +353,6 @@ export function parseLoanSchedule(buffer: Buffer): ParsedSchedule {
     principalPaid: round2(principalPaid),
     interestPaid: round2(interestPaid),
     progressPercent: originalAmount > 0 ? round2((principalPaid / originalAmount) * 100) : 0,
-    checks: { principalSumMatchesBalance, principalSum, rateSpreadPpm },
+    checks: { principalSumMatchesBalance, principalSum, rateSpreadPpm, summaryRowMatches: summary ? true : null },
   };
 }

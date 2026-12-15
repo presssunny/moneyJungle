@@ -3,30 +3,12 @@ import { monthRange, toMonthKey } from "../../utils/date.utils";
 import { loanFigures, loanTotals } from "../loans/loanCalculator.service";
 import { loansRepository } from "../loans/loans.repository";
 import { dashboardRepository } from "./dashboard.repository";
-import { statementCoverage } from "../bank/statementCoverage.service";
+import { monthTotals, spentByCategory } from "./monthlyAccounting.service";
+import { monthlyOverview } from "./monthlyOverview.service";
 
-const SAVINGS_CATEGORY = "חיסכון";
+export const SAVINGS_CATEGORY = "חיסכון";
 
-export async function monthTotals(userId: number, year: number, month: number) {
-  const { start, end } = monthRange(year, month);
-  const [incomes, expenses, credit] = await Promise.all([
-    dashboardRepository.sumIncomes(userId, start, end),
-    dashboardRepository.sumExpenses(userId, start, end),
-    dashboardRepository.sumConfirmedCredit(userId, start, end),
-  ]);
-  const incomeTotal = decimalToNumber(incomes._sum.amount);
-  const expenseManual = decimalToNumber(expenses._sum.amount);
-  const creditTotal = decimalToNumber(credit._sum.amount);
-  const income = round2(incomeTotal);
-  const expense = round2(expenseManual + creditTotal);
-  return {
-    incomeTotal: income,
-    expenseTotal: expense,
-    creditTotal: round2(creditTotal),
-    /** Recorded income minus recorded spending — not a bank balance and not free money. */
-    balance: round2(income - expense),
-  };
-}
+export { monthTotals, spentByCategory } from "./monthlyAccounting.service";
 
 /**
  * Bank rows of one month, totalled by what they mean. Expense-bearing
@@ -75,44 +57,11 @@ async function bankResolutionTotals(userId: number, year: number, month: number)
   };
 }
 
-/** Merged spent-per-category (manual expenses + confirmed credit) for a month. */
-export async function spentByCategory(
-  userId: number,
-  year: number,
-  month: number
-): Promise<Map<number | null, number>> {
-  const { start, end } = monthRange(year, month);
-  const [expenseGroups, creditGroups] = await Promise.all([
-    dashboardRepository.expensesByCategory(userId, start, end),
-    dashboardRepository.creditByCategory(userId, start, end),
-  ]);
-  const spent = new Map<number | null, number>();
-  for (const group of [...expenseGroups, ...creditGroups]) {
-    const key = group.categoryId ?? null;
-    spent.set(key, (spent.get(key) ?? 0) + decimalToNumber(group._sum.amount));
-  }
-  return spent;
-}
-
 export const dashboardService = {
   async summary(userId: number, year: number, month: number) {
-    const totals = await monthTotals(userId, year, month);
-
-    const [budgets, spent, categories] = await Promise.all([
-      dashboardRepository.budgets(userId, year, month),
-      spentByCategory(userId, year, month),
-      dashboardRepository.categories(userId),
-    ]);
-    let budgetTotal = 0;
-    let budgetUsed = 0;
-    let overrunCount = 0;
-    for (const budget of budgets) {
-      const amount = decimalToNumber(budget.amount);
-      const used = spent.get(budget.categoryId) ?? 0;
-      budgetTotal += amount;
-      budgetUsed += used;
-      if (used > amount) overrunCount += 1;
-    }
+    const overview = await monthlyOverview(userId, year, month, { budgets: true });
+    const { current: totals, categories, spent, financial, budgetOverview, bankCoverage: coverage } = overview;
+    if (!budgetOverview) throw new Error("Expected monthly budget overview");
 
     // Monthly savings = spending in the savings category
     const savingsCategory = categories.find((c) => c.name === SAVINGS_CATEGORY);
@@ -134,30 +83,25 @@ export const dashboardService = {
     // of already-itemized card settlements leave the account and appear in no
     // expense figure — correctly, but only if the dashboard names them.
     const bankMonth = await bankResolutionTotals(userId, year, month);
-    const monthKey = `${year}-${String(month).padStart(2, "0")}`;
-    const coverage = (await statementCoverage(userId, [monthKey])).get(monthKey)!;
-
     return {
-      incomeTotal: totals.incomeTotal,
-      expenseTotal: totals.expenseTotal,
-      balance: totals.balance,
-      creditTotal: totals.creditTotal,
+      ...totals,
+      financial,
+      budgetOverview,
       bankReview: {
         pendingCount,
         pendingPrincipal: round2(pendingPrincipal),
         unresolvedCount: bankMonth.unresolvedCount,
         needsAttention: round2(bankMonth.unitemizedCard + bankMonth.loanDrawdown),
       },
-      /** Bank rows of this month by meaning — the audit trail for every figure above. */
       bankMonth,
-      /** How much of the month the bank statements cover: a partial month is not a full one. */
       coverage,
       savingsMonthly: round2(savingsMonthly),
       budget: {
-        total: round2(budgetTotal),
-        used: round2(budgetUsed),
-        usedPercent: percent(budgetUsed, budgetTotal),
-        overrunCount,
+        total: budgetOverview.target ?? 0,
+        used: budgetOverview.budgetedSpending ?? 0,
+        usedPercent: percent(budgetOverview.budgetedSpending ?? 0, budgetOverview.target ?? 0),
+        overrunCount: budgetOverview.overrunCount,
+        zeroBudgetOverrun: budgetOverview.zeroBudgetOverrun,
       },
       loans: {
         monthlyPayment: loanSums.monthlyPayment,

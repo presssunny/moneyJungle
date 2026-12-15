@@ -1,11 +1,39 @@
 import { prisma } from "../../config/database";
+import { env } from "../../config/env";
 import type { Prisma } from "../../../generated/prisma/client";
+import { NON_SPENDING_TYPES, NOT_CHARGED_TYPES } from "../credit/creditParser.service";
 
-/** The only card rows that count as spending: confirmed imports, never internal financing (CLAUDE.md §5). */
+/** The only card rows that count as spending: confirmed imports, never internal financing or a loan (CLAUDE.md §5). */
 export const spendingCredit = {
-  transactionType: { not: "financing" },
+  transactionType: { notIn: [...NON_SPENDING_TYPES] },
   creditImport: { status: "confirmed" },
 } satisfies Prisma.CreditTransactionWhereInput;
+
+/**
+ * Card rows that move money on a stated charge date: spending, plus a confirmed loan's dated repayments.
+ * Revolving credit and loan proceeds stay out; a row with no chargeDate is never given one.
+ */
+export const cashFlowCredit = {
+  transactionType: { notIn: [...NOT_CHARGED_TYPES] },
+  creditImport: { status: "confirmed" },
+  chargeDate: { not: null },
+} satisfies Prisma.CreditTransactionWhereInput;
+
+/**
+ * C1 — the ONE rule for which `expenses` rows count in any money figure (totals, categories, ledgers, reports,
+ * budgets, alerts, metrics). A derived bank expense that an APPROVED card settlement match ties to an itemized
+ * card cycle keeps its row and id but is skipped here, so the same money is not counted twice. While
+ * CARD_SETTLEMENT_ENABLED is off this adds nothing: every figure equals the pre-C1 one. Lookups by id and
+ * administrative reads (duplicates, imports, search) deliberately do not use it; the list is pinned by a test.
+ */
+export function countedExpense(): Prisma.ExpenseWhereInput {
+  return env.CARD_SETTLEMENT_ENABLED ? { settlementMatchId: null } : {};
+}
+
+/** Counted expenses of one user in a [start, end) date range. */
+export function countedExpenseInRange(userId: number, start: Date, end: Date): Prisma.ExpenseWhereInput {
+  return { userId, expenseDate: { gte: start, lt: end }, ...countedExpense() };
+}
 
 /** Spending credit in a month by its attribution date (`billingDate` = the purchase date), never by chargeDate. */
 export function spendingCreditInMonth(userId: number, start: Date, end: Date) {
@@ -22,7 +50,7 @@ export const dashboardRepository = {
 
   sumExpenses(userId: number, start: Date, end: Date) {
     return prisma.expense.aggregate({
-      where: { userId, expenseDate: { gte: start, lt: end } },
+      where: countedExpenseInRange(userId, start, end),
       _sum: { amount: true },
     });
   },
@@ -37,7 +65,7 @@ export const dashboardRepository = {
   expensesByCategory(userId: number, start: Date, end: Date) {
     return prisma.expense.groupBy({
       by: ["categoryId"],
-      where: { userId, expenseDate: { gte: start, lt: end } },
+      where: countedExpenseInRange(userId, start, end),
       _sum: { amount: true },
     });
   },
@@ -94,7 +122,7 @@ export const dashboardRepository = {
 
   recentExpenses(userId: number, take = 5) {
     return prisma.expense.findMany({
-      where: { userId },
+      where: { userId, ...countedExpense() },
       orderBy: [{ expenseDate: "desc" }, { id: "desc" }],
       include: { category: true },
       take,

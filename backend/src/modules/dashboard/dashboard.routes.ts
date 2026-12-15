@@ -9,6 +9,7 @@ export const dashboardRoutes = Router();
 dashboardRoutes.use(gateAuth);
 dashboardRoutes.get("/summary", validate({ query: monthQuerySchema }), dashboardController.summary);
 dashboardRoutes.get("/charts", validate({ query: monthQuerySchema }), dashboardController.charts);
+dashboardRoutes.get("/data-months", dashboardController.dataMonths);
 dashboardRoutes.get("/recent-transactions", dashboardController.recent);
 dashboardRoutes.get("/insights", validate({ query: monthQuerySchema }), dashboardController.insights);
 dashboardRoutes.get("/achievements", validate({ query: monthQuerySchema }), dashboardController.achievements);

@@ -1,4 +1,5 @@
 import { Prisma } from "../../../generated/prisma/client";
+import { prisma } from "../../config/database";
 import { ApiError } from "../../utils/ApiError";
 import { decimalOrNull, decimalToNumber, round2 } from "../../utils/money.utils";
 import { reconciliationService } from "../bank/reconciliation.service";
@@ -132,7 +133,11 @@ export const loansService = {
     const events = await loanLifecycleService.syncFromStatement(userId);
 
     const loans = await loansRepository.findAll(userId);
-    const items = loans.map(serializeLoan);
+    // A balance read from a bank schedule is the principal before its first listed payment: shown with that date,
+    // never as a verified current balance.
+    const firstScheduled = new Map((await prisma.loanScheduleEntry.groupBy({ by: ["loanId"], where: { loan: { userId, scheduleSource: "bank_file" } }, _min: { paymentDate: true } }))
+      .map((g) => [g.loanId, g._min.paymentDate?.toISOString().slice(0, 10) ?? null]));
+    const items = loans.map((loan) => ({ ...serializeLoan(loan), scheduleBalanceAsOf: firstScheduled.get(loan.id) ?? null }));
     const summary = buildSummary(items);
 
     // What the bank statement itself reports about loans. A loan the user never

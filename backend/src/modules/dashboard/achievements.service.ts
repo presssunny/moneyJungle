@@ -1,7 +1,7 @@
 import { prisma } from "../../config/database";
 import { monthRange } from "../../utils/date.utils";
 import { decimalToNumber, round2 } from "../../utils/money.utils";
-import { dashboardRepository } from "./dashboard.repository";
+import { countedExpenseInRange, dashboardRepository } from "./dashboard.repository";
 import { spentByCategory } from "./dashboard.service";
 import { savingsService } from "../savings/savings.service";
 
@@ -136,9 +136,9 @@ export async function buildAchievements(
   // ---- Categorization coverage this month ----
   const { start, end } = monthRange(year, month);
   const [totalExpenses, categorized] = await Promise.all([
-    prisma.expense.count({ where: { userId, expenseDate: { gte: start, lt: end } } }),
+    prisma.expense.count({ where: countedExpenseInRange(userId, start, end) }),
     prisma.expense.count({
-      where: { userId, expenseDate: { gte: start, lt: end }, NOT: { categoryId: null } },
+      where: { ...countedExpenseInRange(userId, start, end), NOT: { categoryId: null } },
     }),
   ]);
   const categorizedPct = totalExpenses > 0 ? Math.round((categorized / totalExpenses) * 100) : 0;

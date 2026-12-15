@@ -23,8 +23,11 @@ export function rankActions(candidates: JourneyAction[]): JourneyAction[] {
   return [...topics.values()].sort((a,b) => a.priority-b.priority || (a.dueDate??"9999").localeCompare(b.dueDate??"9999") || a.id.localeCompare(b.id));
 }
 
-export function upcomingCommitments(state: Awaited<ReturnType<typeof financialStatus>>) {
-  return state.events.filter(e => e.date < nextDate(state.today, 7) && !["paid", "duplicate"].includes(e.decision ?? ""));
+type FinancialStatus = Awaited<ReturnType<typeof financialStatus>>;
+
+export function upcomingCommitments(state: Pick<FinancialStatus, "today" | "events">) {
+  const through = nextDate(state.today, 30);
+  return state.events.filter(e => e.date >= state.today && e.date <= through && !["paid", "duplicate"].includes(e.decision ?? ""));
 }
 
 export async function journeyActions(userId: number, state: Awaited<ReturnType<typeof financialStatus>>) {
@@ -38,9 +41,31 @@ export async function journeyActions(userId: number, state: Awaited<ReturnType<t
     reason:issue.blocking ? "המידע הזה חוסם תמונה פיננסית שניתן לבדוק" : "השלמת הפירוט תקל על מעקב ההוצאות", priority:issue.blocking ? 0 : 50,
   }));
   for(const action of state.picture.actions.filter(a=>a.priority<80)) candidates.push({...action,topic:action.id});
-  for (const event of upcomingCommitments(state)) {
+  const past = state.events.filter(event => event.date < state.today && (event.amount === null || event.amount > 0));
+  const undecided = past.filter(event => event.decision === null);
+  const banks = state.sources.filter(source => source.kind === "bank");
+  const outsideBankSpan = (date: string) => banks.every(source =>
+    !source.observedFrom || !source.observedTo || date < source.observedFrom || date > source.observedTo);
+  const withoutEvidence = undecided.filter(event => outsideBankSpan(event.date));
+  const awaitingReview = undecided.length - withoutEvidence.length;
+  if (awaitingReview) candidates.push({
+    id: "past-unconfirmed", topic: "past-unconfirmed", title: `${awaitingReview} חיובים מהעבר בלי אישור תשלום`,
+    reason: "יש לבדוק אם שולמו לפי דפי החשבון ופרטי אמצעי התשלום.",
+    to: "/commitments", priority: 16,
+  });
+  if (withoutEvidence.length) candidates.push({
+    id: "past-outside-bank-span", topic: "past-outside-bank-span",
+    title: `${withoutEvidence.length} חיובים מהעבר שלא ניתן לאמת`,
+    reason: "התאריכים מחוץ לטווח דפי הבנק שנקלטו.",
+    to: "/commitments", priority: 17,
+  });
+  for (const event of past.filter(event => event.decision === "unpaid")) {
+    candidates.push({ id: event.key, topic: event.key, dueDate: event.date, title: `חוב פתוח: ${event.name}`,
+      reason: "סומן על ידך כלא שולם", to: "/commitments", priority: 15 });
+  }
+  for (const event of upcomingCommitments(state).filter(event => event.date < nextDate(state.today, 7))) {
     if (event.amount !== null && event.amount <= 0) continue;
-    candidates.push({id:event.key,topic:event.key,dueDate:event.date,title:`${event.date < state.today ? "חוב פתוח" : "חיוב קרוב"}: ${event.name}`,reason:event.date < state.today ? `מועד התשלום ${event.date} עבר ולא נמצא אישור סילוק` : `יש לוודא כיסוי לחיוב בתאריך ${event.date}`,to:"/commitments",priority:event.date < state.today ? 15 : 20});
+    candidates.push({id:event.key,topic:event.key,dueDate:event.date,title:`חיוב קרוב: ${event.name}`,reason:`יש לוודא כיסוי לחיוב בתאריך ${event.date}`,to:"/commitments",priority:20});
   }
   const detailedBank = state.issues.some(i=>i.key.startsWith("bank:"));
   const detailedCredit = state.issues.some(i=>i.key.startsWith("credit:"));

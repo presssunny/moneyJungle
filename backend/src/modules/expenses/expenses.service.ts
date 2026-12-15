@@ -1,12 +1,14 @@
 import { prisma } from "../../config/database";
+import { markManualEdit } from "../categories/assignment.service";
 import type { Prisma } from "../../../generated/prisma/client";
 import { ApiError } from "../../utils/ApiError";
 import { monthRange } from "../../utils/date.utils";
 import { decimalToNumber, round2, sumDecimals } from "../../utils/money.utils";
-import { spendingCredit } from "../dashboard/dashboard.repository";
+import { countedExpense, countedExpenseInRange, spendingCredit } from "../dashboard/dashboard.repository";
 import { monthTotals } from "../dashboard/dashboard.service";
-import { clampPage, filteredSummary, ledgerRange, orderLedgerKeys, type LedgerKey } from "../../utils/ledger.utils";
+import { clampPage, filteredSummary, ledgerPeriod, orderLedgerKeys, type LedgerKey } from "../../utils/ledger.utils";
 import { expensesRepository } from "./expenses.repository";
+import { withSettlementGuard } from "../cardSettlement/settlementGuard.service";
 import { CreateExpenseBody, ExpenseLedgerQuery, UpdateExpenseBody } from "./expenses.validation";
 
 type ExpenseRecord = Awaited<ReturnType<typeof expensesRepository.findByMonth>>[number];
@@ -36,7 +38,7 @@ const serializeCredit = (tx: CreditRecord) => ({
 
 
 // Monthly-progress payload: where the month stands, a target to compare against
-// (explicit goal, else last month's spend), and an end-of-month forecast at the
+// (explicit goal), and an end-of-month forecast at the
 // current pace. Forecast is only meaningful for the month in progress.
 async function buildProgress(userId: number, year: number, month: number, spent: number) {
   const now = new Date();
@@ -54,9 +56,8 @@ async function buildProgress(userId: number, year: number, month: number, spent:
   const prev = new Date(year, month - 2, 1);
   const lastMonthSpend = (await monthTotals(userId, prev.getFullYear(), prev.getMonth() + 1)).expenseTotal;
 
-  const target = goal > 0 ? goal : lastMonthSpend > 0 ? lastMonthSpend : null;
-  const targetSource: "goal" | "last_month" | "none" =
-    goal > 0 ? "goal" : lastMonthSpend > 0 ? "last_month" : "none";
+  const target = goal > 0 ? goal : null;
+  const targetSource: "goal" | "none" = goal > 0 ? "goal" : "none";
 
   return {
     spent: round2(spent),
@@ -105,11 +106,11 @@ export const expensesService = {
    */
   async ledger(userId: number, year: number, month: number, query: ExpenseLedgerQuery) {
     const { start, end } = monthRange(year, month);
-    const range = ledgerRange(start, end, query.from, query.to);
+    const { where: range, range: effective } = ledgerPeriod(year, month, query);
     const q = query.q?.trim();
     const category = query.uncat ? { categoryId: null } : query.category ? { categoryId: query.category } : {};
     const expenseWhere: Prisma.ExpenseWhereInput = {
-      userId, expenseDate: range, ...category, ...(query.recurring ? { isRecurring: true } : {}),
+      userId, expenseDate: range, ...countedExpense(), ...category, ...(query.recurring ? { isRecurring: true } : {}),
       ...(q ? { OR: [{ businessName: { contains: q } }, { description: { contains: q } }, { category: { name: { contains: q } } }] } : {}),
     };
     const creditWhere: Prisma.CreditTransactionWhereInput = {
@@ -121,7 +122,7 @@ export const expensesService = {
       prisma.creditTransaction.findMany({ where: creditWhere, select: { id: true, billingDate: true, amount: true } }),
       monthTotals(userId, year, month),
       Promise.all([
-        prisma.expense.count({ where: { userId, expenseDate: { gte: start, lt: end } } }),
+        prisma.expense.count({ where: countedExpenseInRange(userId, start, end) }),
         prisma.creditTransaction.count({ where: { userId, billingDate: { gte: start, lt: end }, ...spendingCredit } }),
       ]),
     ]);
@@ -142,7 +143,7 @@ export const expensesService = {
     ]);
     return {
       items: page.map((k) => bySource.get(`${k.source}:${k.id}`)!),
-      page: pageNumber, pageSize: query.pageSize,
+      page: pageNumber, pageSize: query.pageSize, range: effective,
       ...filteredSummary(keys),
       monthTotal: totals.expenseTotal,
       monthCount: monthCounts[0] + monthCounts[1],
@@ -165,12 +166,20 @@ export const expensesService = {
   async update(userId: number, id: number, body: UpdateExpenseBody) {
     const existing = await expensesRepository.findById(userId, id);
     if (!existing) throw ApiError.notFound("ההוצאה לא נמצאה");
-    return expensesRepository.update(id, body);
+    // A new amount or date breaks the card-settlement match that hides this expense; it then counts again (C2).
+    const updated = await withSettlementGuard(userId, "expense_edited", (db) => expensesRepository.update(id, body, db));
+    // A category she changed by hand is her own choice: no rule or resolver pass replaces it (M7.5b).
+    if (body.categoryId !== undefined && body.categoryId !== existing.categoryId) {
+      // The bank row behind a bank-made expense keeps it too, so a recreated expense keeps her choice.
+      await prisma.bankTransaction.updateMany({ where: { userId, linkedExpenseId: id }, data: { categoryId: body.categoryId ?? null } });
+      await markManualEdit(userId, { expenseId: id }, body.categoryId ?? null);
+    }
+    return updated;
   },
 
   async remove(userId: number, id: number) {
     const existing = await expensesRepository.findById(userId, id);
     if (!existing) throw ApiError.notFound("ההוצאה לא נמצאה");
-    await expensesRepository.delete(id);
+    await withSettlementGuard(userId, "expense_deleted", (db) => expensesRepository.delete(id, db));
   },
 };

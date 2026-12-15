@@ -1,4 +1,6 @@
-import { Router } from "express";
+import { Request, Response, Router } from "express";
+import { asyncHandler } from "../../utils/asyncHandler";
+import { loanReconciliation, matchSchema, reconciliationQuery, unmatchSchema } from "./loanReconciliation.service";
 import { gateAuth } from "../../middlewares/gateAuth.middleware";
 import { SPREADSHEET_KINDS, uploadFile } from "../../middlewares/upload.middleware";
 import { validate } from "../../middlewares/validation.middleware";
@@ -14,6 +16,17 @@ loansRoutes.post("/", validate({ body: createLoanSchema }), loansController.crea
 
 /** Upload the bank's amortisation table; it becomes the loan's source of truth. */
 loansRoutes.post("/schedule/import", ...uploadFile(SPREADSHEET_KINDS), loansController.importSchedule);
+
+/** M7.4: installments against confirmed bank repayments — read-only overlay; matches only with `confirm: true`. */
+loansRoutes.get("/reconciliation", asyncHandler(async (req: Request, res: Response) => {
+  res.json(await loanReconciliation.overview(req.userId!, reconciliationQuery.parse(req.query)));
+}));
+loansRoutes.post("/reconciliation/match", validate({ body: matchSchema }), asyncHandler(async (req: Request, res: Response) => {
+  res.json(await loanReconciliation.match(req.userId!, req.body));
+}));
+loansRoutes.post("/reconciliation/unmatch", validate({ body: unmatchSchema }), asyncHandler(async (req: Request, res: Response) => {
+  res.json(await loanReconciliation.unmatch(req.userId!, req.body));
+}));
 
 loansRoutes.get("/:id/schedule", validate({ params: idParamSchema }), loansController.schedule);
 loansRoutes.get(

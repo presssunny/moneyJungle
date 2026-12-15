@@ -1,13 +1,12 @@
 import { prisma } from "../../config/database";
 import { Prisma } from "../../../generated/prisma/client";
-import { spendingCreditInMonth } from "../dashboard/dashboard.repository";
+import { countedExpenseInRange, spendingCreditInMonth } from "../dashboard/dashboard.repository";
 
 export const expensesRepository = {
   findByMonth(userId: number, start: Date, end: Date, categoryId?: number) {
     return prisma.expense.findMany({
       where: {
-        userId,
-        expenseDate: { gte: start, lt: end },
+        ...countedExpenseInRange(userId, start, end),
         ...(categoryId ? { categoryId } : {}),
       },
       include: { category: true, paymentMethod: true },
@@ -37,15 +36,16 @@ export const expensesRepository = {
     });
   },
 
-  update(id: number, data: Prisma.ExpenseUncheckedUpdateInput) {
-    return prisma.expense.update({
+  /** `db` lets a caller run the write inside its own transaction (the C2 settlement guard). */
+  update(id: number, data: Prisma.ExpenseUncheckedUpdateInput, db: Prisma.TransactionClient = prisma) {
+    return db.expense.update({
       where: { id },
       data,
       include: { category: true, paymentMethod: true },
     });
   },
 
-  delete(id: number) {
-    return prisma.expense.delete({ where: { id } });
+  delete(id: number, db: Prisma.TransactionClient = prisma) {
+    return db.expense.delete({ where: { id } });
   },
 };

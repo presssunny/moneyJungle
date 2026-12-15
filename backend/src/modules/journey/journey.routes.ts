@@ -5,7 +5,7 @@ import { prisma, withFinancialTransaction } from "../../config/database";
 import { gateAuth } from "../../middlewares/gateAuth.middleware";
 import { asyncHandler } from "../../utils/asyncHandler";
 import { ApiError } from "../../utils/ApiError";
-import { commitments } from "./commitments.service";
+import { commitments, commitmentsMonthExtras } from "./commitments.service";
 import { heaviestDayOf } from "../dashboard/cashflow.service";
 import { sumKnown } from "../../utils/money.utils";
 import { financialStatus, getProfile } from "./coverage.service";
@@ -84,7 +84,7 @@ journeyRoutes.get("/commitments/month",asyncHandler(async(req,res)=>{
   // A fixed payment charged to a card may also be inside the card bill; nothing links the two yet (banker A3).
   const recurringIds=events.filter(e=>e.kind==="recurring").map(e=>Number(e.key.split(":")[1]));
   const onCard=recurringIds.length&&events.some(e=>e.kind==="credit")?await prisma.recurringPayment.count({where:{userId:req.userId!,id:{in:recurringIds},paymentMethod:{type:{in:["credit_card","credit_installments"]}}}}):0;
-  res.json({month,events,total:sumKnown(counted.map(e=>e.amount)),heaviestDay:heaviestDayOf(counted),possibleCardOverlap:onCard>0});
+  res.json({month,events,total:sumKnown(counted.map(e=>e.amount)),heaviestDay:heaviestDayOf(counted),possibleCardOverlap:onCard>0,...await commitmentsMonthExtras(req.userId!,month,counted)});
 }));
 journeyRoutes.post("/commitments/decision",asyncHandler(async(req,res)=>{
   const body=z.object({key:z.string().max(160),fingerprint:z.string().length(64),decision:z.enum(["unpaid","paid","duplicate"]),note:z.string().trim().min(3).max(255),bankTransactionId:z.number().int().positive().optional(),relatedEventKey:z.string().max(160).optional()}).parse(req.body);

@@ -4,6 +4,7 @@ import { decimalToNumber, formatILS, round2 } from "../../utils/money.utils";
 import { loanFigures } from "../loans/loanCalculator.service";
 import { loansRepository } from "../loans/loans.repository";
 import { monthTotals, spentByCategory } from "./dashboard.service";
+import { countedExpenseInRange } from "./dashboard.repository";
 import { savingsService } from "../savings/savings.service";
 
 export interface Insight {
@@ -263,7 +264,7 @@ export async function buildInsights(userId: number, year: number, month: number)
 
   const { start, end } = monthRange(year, month);
   const uncategorized = await prisma.expense.count({
-    where: { userId, categoryId: null, expenseDate: { gte: start, lt: end } },
+    where: { ...countedExpenseInRange(userId, start, end), categoryId: null },
   });
   if (uncategorized > 0) {
     insights.push({

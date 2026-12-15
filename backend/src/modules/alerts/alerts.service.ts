@@ -1,26 +1,21 @@
-import { ApiError } from "../../utils/ApiError";
-import { alertsRepository } from "./alerts.repository";
-import { scanForAlerts } from "./alertsScanner.service";
+import { notifications } from "./notifications.service";
 
+/** Thin compatibility layer over the notification centre: listing scans (throttled), and "delete" is a kept dismissal. */
 export const alertsService = {
-  async list(userId: number, onlyUnread = false) {
-    await scanForAlerts(userId);
-    return alertsRepository.findAll(userId, onlyUnread);
+  list(userId: number, onlyUnread = false) {
+    return notifications.list(userId, { unread: onlyUnread });
   },
 
-  async markRead(userId: number, id: number) {
-    const alert = await alertsRepository.findById(userId, id);
-    if (!alert) throw ApiError.notFound("ההתראה לא נמצאה");
-    return alertsRepository.markRead(id);
+  markRead(userId: number, id: number) {
+    return notifications.markRead(userId, { id, read: true });
   },
 
   markAllRead(userId: number) {
-    return alertsRepository.markAllRead(userId);
+    return notifications.markAllRead(userId);
   },
 
+  /** DELETE /alerts/:id — nothing she was shown is destroyed; the finding is hidden and never raised again. */
   async remove(userId: number, id: number) {
-    const alert = await alertsRepository.findById(userId, id);
-    if (!alert) throw ApiError.notFound("ההתראה לא נמצאה");
-    await alertsRepository.delete(id);
+    await notifications.dismiss(userId, { id, confirm: true });
   },
 };

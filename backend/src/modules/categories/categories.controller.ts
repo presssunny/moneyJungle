@@ -1,8 +1,11 @@
 import { Request, Response } from "express";
 import { asyncHandler } from "../../utils/asyncHandler";
 import { IdParam, validatedBody, validatedParams } from "../../utils/validation.utils";
+import { categoryAssignment } from "./assignment.service";
 import { categoriesService } from "./categories.service";
 import {
+  AssignCategoryBody,
+  AssignPreviewBody,
   CreateCategoryBody,
   CreateRuleBody,
   UpdateCategoryBody,
@@ -10,6 +13,22 @@ import {
 } from "./categories.validation";
 
 export const categoriesController = {
+  assign: asyncHandler(async (req: Request, res: Response) => {
+    res.json(await categoriesService.assign(req.userId!, validatedBody<AssignCategoryBody>(req)));
+  }),
+
+  preview: asyncHandler(async (req: Request, res: Response) => {
+    res.json(await categoryAssignment.preview(req.userId!, validatedBody<AssignPreviewBody>(req)));
+  }),
+
+  batches: asyncHandler(async (req: Request, res: Response) => {
+    res.json(await categoryAssignment.batches(req.userId!));
+  }),
+
+  undo: asyncHandler(async (req: Request, res: Response) => {
+    res.json(await categoryAssignment.undo(req.userId!, validatedParams<{ batchId: string }>(req).batchId));
+  }),
+
   list: asyncHandler(async (req: Request, res: Response) => {
     const type = typeof req.query.type === "string" ? req.query.type : undefined;
     res.json(await categoriesService.list(req.userId!, type));

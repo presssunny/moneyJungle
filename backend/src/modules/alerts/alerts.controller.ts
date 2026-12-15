@@ -2,11 +2,11 @@ import { Request, Response } from "express";
 import { asyncHandler } from "../../utils/asyncHandler";
 import { IdParam, validatedParams } from "../../utils/validation.utils";
 import { alertsService } from "./alerts.service";
+import { listQuery, notifications } from "./notifications.service";
 
 export const alertsController = {
   list: asyncHandler(async (req: Request, res: Response) => {
-    const onlyUnread = req.query.unread === "1" || req.query.unread === "true";
-    res.json(await alertsService.list(req.userId!, onlyUnread));
+    res.json(await notifications.list(req.userId!, listQuery.parse(req.query)));
   }),
 
   markRead: asyncHandler(async (req: Request, res: Response) => {

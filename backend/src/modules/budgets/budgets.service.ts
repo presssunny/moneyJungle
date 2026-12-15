@@ -1,49 +1,35 @@
 import { prisma } from "../../config/database";
 import { ApiError } from "../../utils/ApiError";
-import { decimalToNumber, percent, round2 } from "../../utils/money.utils";
-import { spentByCategory } from "../dashboard/dashboard.service";
+import { decimalToNumber, percent } from "../../utils/money.utils";
+import { monthlyOverview } from "../dashboard/monthlyOverview.service";
 import { CopyBudgetsBody, UpsertBudgetBody } from "./budgets.validation";
 
 export const budgetsService = {
   /** Budgets for a month, joined with actual spending (manual + confirmed credit). */
   async list(userId: number, year: number, month: number) {
-    const [budgets, spent] = await Promise.all([
-      prisma.budget.findMany({
-        where: { userId, year, month },
-        include: { category: true },
-        orderBy: { id: "asc" },
-      }),
-      spentByCategory(userId, year, month),
-    ]);
-
-    let total = 0;
-    let used = 0;
-    const items = budgets.map((budget) => {
+    const { budgets, budgetOverview, financial } = await monthlyOverview(userId, year, month, { budgets: true });
+    if (!budgetOverview) throw new Error("Expected monthly budget overview");
+    const byId = new Map(budgetOverview.categories.map(row => [row.budgetId, row]));
+    const items = budgets.sort((a, b) => a.id - b.id).map(budget => {
+      const row = byId.get(budget.id)!;
       const amount = decimalToNumber(budget.amount);
-      const categorySpent = round2(spent.get(budget.categoryId) ?? 0);
-      total += amount;
-      used += categorySpent;
+      const spent = row.spent ?? 0;
       return {
-        id: budget.id,
-        categoryId: budget.categoryId,
-        category: budget.category,
-        year: budget.year,
-        month: budget.month,
-        amount,
-        spent: categorySpent,
-        usedPercent: percent(categorySpent, amount),
-        remaining: round2(amount - categorySpent),
+        id: budget.id, categoryId: budget.categoryId, category: budget.category,
+        year, month, amount, source: budget.source, planId: budget.planId,
+        spent, usedPercent: percent(spent, amount), remaining: row.remaining ?? amount,
       };
     });
-
     return {
       budgets: items,
       totals: {
-        total: round2(total),
-        used: round2(used),
-        usedPercent: percent(used, total),
-        remaining: round2(total - used),
+        total: budgetOverview.target ?? 0,
+        used: budgetOverview.budgetedSpending ?? 0,
+        usedPercent: percent(budgetOverview.budgetedSpending ?? 0, budgetOverview.target ?? 0),
+        remaining: budgetOverview.remaining ?? budgetOverview.target ?? 0,
       },
+      financial,
+      budgetOverview,
     };
   },
 
@@ -62,8 +48,9 @@ export const budgetsService = {
           year: body.year,
         },
       },
-      create: { userId, ...body },
-      update: { amount: body.amount },
+      // Her own edit always makes the budget manual again, so no later plan replaces it without her consent.
+      create: { userId, ...body, source: "manual" },
+      update: { amount: body.amount, source: "manual", planId: null },
       include: { category: true },
     });
   },
@@ -98,6 +85,8 @@ export const budgetsService = {
           year: body.year,
           month: body.month,
           amount: b.amount,
+          source: b.source,
+          planId: b.planId,
         })),
       });
     }

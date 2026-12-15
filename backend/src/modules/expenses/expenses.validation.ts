@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { REVERSED_RANGE_MESSAGE, rangeInOrder } from "../../utils/ledger.utils";
 
 export const createExpenseSchema = z.object({
   amount: z.coerce.number().positive("יש להזין סכום חיובי").max(9999999999, "הסכום גדול מדי"),
@@ -36,7 +37,8 @@ export const expenseLedgerQuerySchema = z.object({
   category: z.coerce.number().int().positive().optional(),
   uncat: z.literal("1").optional(),
   recurring: z.literal("1").optional(),
+  period: z.enum(["month", "year", "all"]).optional(),
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
-}).strict();
+}).strict().refine(rangeInOrder, { message: REVERSED_RANGE_MESSAGE, path: ["to"] });
 export type ExpenseLedgerQuery = z.infer<typeof expenseLedgerQuerySchema>;

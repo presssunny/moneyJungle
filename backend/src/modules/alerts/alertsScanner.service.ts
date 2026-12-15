@@ -3,7 +3,7 @@ import { prisma } from "../../config/database";
 import { monthRange } from "../../utils/date.utils";
 import { decimalToNumber, describeKnownSum, formatILS, percent, round2 } from "../../utils/money.utils";
 import { buildUpcoming, type UpcomingResponse } from "../dashboard/cashflow.service";
-import { spendingCreditInMonth } from "../dashboard/dashboard.repository";
+import { countedExpenseInRange, spendingCreditInMonth } from "../dashboard/dashboard.repository";
 import { spentByCategory } from "../dashboard/dashboard.service";
 import { expensesRepository } from "../expenses/expenses.repository";
 import { loanFigures } from "../loans/loanCalculator.service";
@@ -73,6 +73,8 @@ export async function scanForAlerts(userId: number): Promise<void> {
   const month = now.getMonth() + 1;
   const { start, end } = monthRange(year, month);
   const detected: DetectedAlert[] = [];
+  // M7.5: every finding names its evidence; month-scoped where the old once-a-month dedupe was the intent.
+  const ym = `${year}-${String(month).padStart(2, "0")}`;
 
   // Budget overruns (and near-overruns) for the current month
   const budgets = await prisma.budget.findMany({
@@ -88,6 +90,7 @@ export async function scanForAlerts(userId: number): Promise<void> {
       if (usedPercent > 100) {
         detected.push({
           type: "budget_overrun",
+          evidenceKey: `budget:${budget.id}:over`,
           title: `חריגה ב${budget.category.name}`,
           message: `נוצלו ${formatILS(round2(used))} מתוך תקציב של ${formatILS(amount)} — ${formatILS(round2(used - amount))} מעל התקציב.`,
           severity: "critical",
@@ -95,6 +98,7 @@ export async function scanForAlerts(userId: number): Promise<void> {
       } else if (usedPercent >= 90) {
         detected.push({
           type: "budget_overrun",
+          evidenceKey: `budget:${budget.id}:near`,
           title: `תקציב ${budget.category.name} כמעט נגמר`,
           message: `נוצלו ${Math.round(usedPercent)}% מהתקציב (${formatILS(round2(used))} מתוך ${formatILS(amount)}).`,
           severity: "warning",
@@ -112,6 +116,7 @@ export async function scanForAlerts(userId: number): Promise<void> {
     if (computed.isExpensive) {
       detected.push({
         type: "expensive_loan",
+        evidenceKey: `loan-rate:${loan.id}:${ym}`,
         title: `ריבית גבוהה: ${loan.loanName}`,
         message: `ריבית שנתית של ${rate}% עולה כ־${formatILS(computed.monthlyInterestPayment)} בחודש. שווה לבדוק מחזור או פירעון מוקדם.`,
         severity: "warning",
@@ -120,6 +125,7 @@ export async function scanForAlerts(userId: number): Promise<void> {
     if (computed.remainingMonths === null) {
       detected.push({
         type: "expensive_loan",
+        evidenceKey: `loan-never:${loan.id}:${ym}`,
         title: `ההחזר על ${loan.loanName} לא מכסה את הריבית`,
         message: `בהחזר הנוכחי (${formatILS(decimalToNumber(loan.monthlyPayment))}) ההלוואה לעולם לא תיסגר — היתרה רק גדלה.`,
         severity: "critical",
@@ -141,6 +147,7 @@ export async function scanForAlerts(userId: number): Promise<void> {
       // Title stays static: a date here would defeat the type|title dedupe key
       // as the heaviest day rolls forward with the window.
       type: "upcoming_payment",
+      evidenceKey: `heavy-day:${ym}`,
       title: "יום עמוס בתשלומים",
       // A share of a partly unknown total would be a made-up percentage.
       message: `${heaviest.count} חיובים בסך ${describeKnownSum(heaviest.total)} מתרכזים ב־${formatDayMonth(heaviestDate)}` +
@@ -152,13 +159,14 @@ export async function scanForAlerts(userId: number): Promise<void> {
   // Negative balance this month (expenses above income)
   const [incomes, expenses] = await Promise.all([
     prisma.income.aggregate({ where: { userId, incomeDate: { gte: start, lt: end } }, _sum: { amount: true } }),
-    prisma.expense.aggregate({ where: { userId, expenseDate: { gte: start, lt: end } }, _sum: { amount: true } }),
+    prisma.expense.aggregate({ where: countedExpenseInRange(userId, start, end), _sum: { amount: true } }),
   ]);
   const incomeTotal = decimalToNumber(incomes._sum.amount);
   const expenseTotal = decimalToNumber(expenses._sum.amount);
   if (incomeTotal > 0 && expenseTotal > incomeTotal) {
     detected.push({
       type: "balance_drop",
+      evidenceKey: `balance-drop:${ym}`,
       title: "ההוצאות עברו את ההכנסות החודש",
       message: `הוצאות ${formatILS(expenseTotal)} מול הכנסות ${formatILS(incomeTotal)} — חריגה של ${formatILS(round2(expenseTotal - incomeTotal))}.`,
       severity: "critical",
@@ -176,6 +184,7 @@ export async function scanForAlerts(userId: number): Promise<void> {
     const missingTotal = round2(uncategorized.reduce((sum, row) => sum + decimalToNumber(row.amount), 0));
     detected.push({
       type: "uncategorized_expense",
+      evidenceKey: `uncategorized:${ym}`,
       title: "הוצאות ללא קטגוריה",
       message: `${uncategorized.length} הוצאות בסך ${formatILS(missingTotal)} עדיין בלי קטגוריה החודש — בלעדיהן הפילוח והתקציבים חלקיים.`,
       severity: "info",
@@ -201,6 +210,7 @@ export async function scanForAlerts(userId: number): Promise<void> {
       if (amount <= threshold) continue;
       detected.push({
         type: "high_credit_charge",
+        evidenceKey: `credit-charge:${row.id}`,
         title: `חיוב גבוה מהרגיל: ${row.businessName}`,
         message: `חיוב של ${formatILS(round2(amount))} אצל ${row.businessName} — פי ${Math.round(amount / baselineAvg)} מהחיוב הממוצע (${formatILS(round2(baselineAvg))}) בשלושת החודשים האחרונים.`,
         severity: "info",
@@ -246,10 +256,12 @@ export async function scanForAlerts(userId: number): Promise<void> {
     where: { userId, createdAt: { gte: start }, withdrawnAt: null },
     select: { type: true, title: true, evidenceKey: true },
   });
-  const existingKeys = new Set(existing.map((a) => a.evidenceKey ?? `${a.type}|${a.title}`));
+  // Both forms: an alert raised before keys existed (type|title) still counts as already showing.
+  const existingKeys = new Set(existing.flatMap((a) => [`${a.type}|${a.title}`, ...(a.evidenceKey ? [a.evidenceKey] : [])]));
 
   for (const alert of detected) {
-    if (existingKeys.has(alert.evidenceKey ?? `${alert.type}|${alert.title}`)) continue;
-    await alertsRepository.create(userId, alert);
+    if ((alert.evidenceKey && existingKeys.has(alert.evidenceKey)) || existingKeys.has(`${alert.type}|${alert.title}`)) continue;
+    // A keyed finding already on record (withdrawn or dismissed) is unique per user: the existing row stands.
+    try { await alertsRepository.create(userId, alert); } catch (e) { if ((e as { code?: string }).code !== "P2002") throw e; }
   }
 }

@@ -15,7 +15,7 @@ import { documentsService } from "../documents/documents.service";
 import { creditService } from "../credit/credit.service";
 import { csrfForSession, sessionCookieName } from "../gate/sessionCookie";
 import { bankWorkbook } from "../connections/scrapeWorkbook";
-import { hasFixture, readFixture } from "../../testing/fixtures";
+import { creditFixtureAnswers, hasFixture, readFixture } from "../../testing/fixtures";
 let userId:number;let storage:string;let token:string;
 const originalStorage=env.DOCUMENT_STORAGE_DIR;
 const sheet=(rows:unknown[][])=>{const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),'Data');return XLSX.write(wb,{type:'buffer',bookType:'xlsx'}) as Buffer;};
@@ -147,7 +147,7 @@ describe('staged import lifecycle',()=>{
   expect(session.status).toBe('failed');expect(session.error).toBeNull();
   expect(session.preview).toMatchObject({questions:[],blockingIssues:[expect.stringContaining('1 אי־התאמות')],validation:{balanceChecked:false,balanceMismatchCount:1,rejectedRowCount:0}});
   const warnings=(session.preview as {warnings:string[]}).warnings;
-  expect(warnings).toHaveLength(1);expect(warnings.join(' ')).not.toMatch(/ביטחון|מרחק|פער/);
+  expect(warnings).toEqual([]);expect(warnings.join(' ')).not.toMatch(/ביטחון|מרחק|פער/); // the mismatch is the blocking reason; no balance note repeats or blurs it
   expect((session.preview as {details:string[]}).details).toEqual([expect.stringMatching(/2026-09-02.*Debit.*צפוי 80.*מודפס 79.*פער/)]);
   await expect(importSessions.commit(userId,session.id,session.version)).rejects.toThrow();
   await prisma.importSession.update({where:{id:session.id},data:{status:'ready_for_review'}});
@@ -208,10 +208,16 @@ describe('staged import lifecycle',()=>{
   await expect(importRows.list(-1,session.id)).rejects.toThrow();
  });
  it('imports real credit and schedule files through review and links every row',async()=>{
-  const card=await prisma.creditCard.create({data:{userId,name:'test',issuer:'test',lastFour:'1234'}});
-  const credit=await importSessions.create(userId,'credit.xlsx',await readFile(path.join(process.cwd(),'tests/fixtures/credit-statement.xlsx')),{kind:'credit',cardId:card.id});
+  // The fixture holds two cards (M8): each source card group gets its own card and an explicit mapping.
+  const {answers,groups}=await creditFixtureAnswers(userId,(data)=>prisma.creditCard.create({data}));
+  expect(groups.length).toBeGreaterThan(1);
+  const credit=await importSessions.create(userId,'credit.xlsx',await readFile(path.join(process.cwd(),'tests/fixtures/credit-statement.xlsx')),answers);
   expect(credit.status).toBe('ready_for_review');
   const committed=await importSessions.commit(userId,credit.id,credit.version);
+  // The card groups stay separate: every row sits on one of the mapped cards, each card holds rows, none holds more than its group.
+  const perCard=await prisma.creditTransaction.groupBy({by:['cardId'],where:{userId},_count:{_all:true}});
+  expect(perCard.map(g=>g.cardId).sort()).toEqual(groups.map(g=>g.cardId).sort());
+  for(const g of groups){const n=perCard.find(p=>p.cardId===g.cardId)!._count._all;expect(n).toBeGreaterThan(0);expect(n).toBeLessThanOrEqual(g.rows);}
   await expect(importSessions.finish(userId,credit.id)).rejects.toThrow();
   await creditService.confirmImport(userId,(committed.result as {creditImportId:number}).creditImportId);
   expect((await importSessions.finish(userId,credit.id)).status).toBe('completed');

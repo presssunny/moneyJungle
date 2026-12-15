@@ -106,7 +106,9 @@ export async function financialStatus(userId: number) {
     ...(situationOf(profile.situation)?.cashActivity||expenses.some(e=>["manual","recurring"].includes(e.source))?[{key:"manual",name:"מזומן והוצאות נוספות",kind:"manual",asOf:null,reportedFrom:null,reportedTo:null,observedFrom:null,observedTo:null,revision:fingerprint(expenses.filter(e=>["manual","recurring"].includes(e.source))),limitation:"נכללות רק הוצאות שנרשמו. יש לבדוק שלא נרשמו שוב רכישות שכבר מופיעות באשראי."}]:[]),
     ...(incomes.length?[{key:"income",name:"הכנסות",kind:"income",asOf:null,reportedFrom:null,reportedTo:null,observedFrom:null,observedTo:null,revision:fingerprint(incomes),limitation:"יש לבדוק הכנסות שטרם נרשמו; הכנסה צפויה אינה כסף שכבר התקבל."}]:[]),
   ];
-  const dataVersion = fingerprint({ revision: profile.revision, balances, cards, events, issues, pendingDates, expenses, incomes, bankRows, creditRows, sources, scope: profile.scope, situation:profile.situation, reserves: [profile.cashBuffer, profile.essentialReserve, profile.savedReserve],
+  // UX2 display-only fields stay out of the hash: her acknowledgement must not go stale because of them (BOSS).
+  const hashedEvents = events.map(({ certainty: _certainty, source: _source, decisionOrigin: _origin, ...event }) => event);
+  const dataVersion = fingerprint({ revision: profile.revision, balances, cards, events: hashedEvents, issues, pendingDates, expenses, incomes, bankRows, creditRows, sources, scope: profile.scope, situation:profile.situation, reserves: [profile.cashBuffer, profile.essentialReserve, profile.savedReserve],
     funding: [profile.spendingAccountId, profile.savedReserveLocation, fundingRows] });
   const coverage = profile.coverage as { date?: string; dataVersion?: string; quietSourceKeys?:string[]; sources?: Array<{ key: string; revision: string }> } | null;
   const blockers: string[] = [];

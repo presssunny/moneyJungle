@@ -40,14 +40,14 @@ export const categoriesRepository = {
     return prisma.categoryRule.findFirst({ where: { id, ...visibleTo(userId) } });
   },
 
-  createRule(userId: number, data: { keyword: string; categoryId: number }) {
+  createRule(userId: number, data: { keyword: string; categoryId: number; matchType?: "contains" | "exact" }) {
     return prisma.categoryRule.create({
       data: { ...data, userId },
       include: { category: true },
     });
   },
 
-  updateRule(id: number, data: { keyword?: string; categoryId?: number }) {
+  updateRule(id: number, data: { keyword?: string; categoryId?: number; matchType?: "contains" | "exact" }) {
     return prisma.categoryRule.update({
       where: { id },
       data,

@@ -5,6 +5,7 @@ import { MonthQuery, resolveMonth } from "../../utils/validation.utils";
 import { buildAchievements } from "./achievements.service";
 import { dashboardService } from "./dashboard.service";
 import { buildInsights } from "./insights.service";
+import { dataAvailability } from "./dataAvailability.service";
 
 export const dashboardController = {
   summary: asyncHandler(async (req: Request, res: Response) => {
@@ -17,6 +18,10 @@ export const dashboardController = {
   charts: asyncHandler(async (req: Request, res: Response) => {
     const { year, month } = resolveMonth((req.validated?.query ?? {}) as MonthQuery);
     res.json(await dashboardService.charts(req.userId!, year, month));
+  }),
+
+  dataMonths: asyncHandler(async (req: Request, res: Response) => {
+    res.json(await dataAvailability(req.userId!));
   }),
 
   recent: asyncHandler(async (req: Request, res: Response) => {

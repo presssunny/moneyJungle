@@ -4,12 +4,20 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "../../config/database";
+import { creditFixtureAnswers } from "../../testing/fixtures";
 import { env } from "../../config/env";
 import { importSessions } from "../imports/importSession.service";
 import { creditService } from "../credit/credit.service";
 import { commitments } from "./commitments.service";
 
 let userId: number; let storage: string;
+// The fixture holds two cards (M8): a settlement names the card of the bill it pays, by that card's own digits.
+// The bill object carries its card's digits at runtime; the public Commitment type does not declare them.
+const digits = (bill: object): string => {
+  const last4: unknown = "cardLastFour" in bill ? bill.cardLastFour : undefined;
+  if (typeof last4 !== "string" || last4 === "") throw new Error("bill without card digits");
+  return last4;
+};
 const originalStorage = env.DOCUMENT_STORAGE_DIR;
 
 beforeAll(async () => {
@@ -33,9 +41,9 @@ afterAll(async () => {
 // automatically and which correctly remain for the user.
 describe("credit bills are verified against bank settlement data before asking the user (P0 follow-up / G1-adjacent)", () => {
   it("imports the real multi-month credit statement and confirms it", async () => {
-    const card = await prisma.creditCard.create({ data: { userId, name: "test", issuer: "test", lastFour: "1234" } });
+    const { answers } = await creditFixtureAnswers(userId, (data) => prisma.creditCard.create({ data })); // one card per source card group (M8)
     const buffer = await readFile(path.join(process.cwd(), "tests/fixtures/credit-statement.xlsx"));
-    const session = await importSessions.create(userId, "credit-statement.xlsx", buffer, { kind: "credit", cardId: card.id });
+    const session = await importSessions.create(userId, "credit-statement.xlsx", buffer, answers);
     const committed = await importSessions.commit(userId, session.id, session.version);
     await creditService.confirmImport(userId, (committed.result as { creditImportId: number }).creditImportId);
   });
@@ -52,17 +60,23 @@ describe("credit bills are verified against bank settlement data before asking t
     const before = (await commitments(userId)).filter(c => c.kind === "credit").sort((a, b) => a.date.localeCompare(b.date));
     expect(before.length).toBeGreaterThanOrEqual(6);
 
-    const [verifiable1, wrongAmount, ambiguous, verifiable2] = before;
+    const [verifiable1, wrongAmount, ambiguous, verifiable2, crossCard] = before;
+    const cards = [...new Set(before.map(b => digits(b)))];
+    expect(cards.length).toBeGreaterThan(1); // two separate cards, never merged
 
     // 1) Exact match: same card, same amount, same date -> should auto-verify.
-    const payment1 = await prisma.bankTransaction.create({ data: { userId, bankAccountId: account.id, transactionDate: new Date(verifiable1.date), amount: verifiable1.amount!, type: "withdrawal", resolution: "credit_card_settled", description: "ויזה 1234" } });
+    const payment1 = await prisma.bankTransaction.create({ data: { userId, bankAccountId: account.id, transactionDate: new Date(verifiable1.date), amount: verifiable1.amount!, type: "withdrawal", resolution: "credit_card_settled", description: `ויזה ${digits(verifiable1)}` } });
     // 2) Wrong amount -> must NOT auto-verify.
-    await prisma.bankTransaction.create({ data: { userId, bankAccountId: account.id, transactionDate: new Date(wrongAmount.date), amount: wrongAmount.amount! + 1, type: "withdrawal", resolution: "credit_card_settled", description: "ויזה 1234" } });
+    await prisma.bankTransaction.create({ data: { userId, bankAccountId: account.id, transactionDate: new Date(wrongAmount.date), amount: wrongAmount.amount! + 1, type: "withdrawal", resolution: "credit_card_settled", description: `ויזה ${digits(wrongAmount)}` } });
     // 3) Ambiguous: two candidates with the same amount/date/card -> must NOT auto-verify either.
-    await prisma.bankTransaction.create({ data: { userId, bankAccountId: account.id, transactionDate: new Date(ambiguous.date), amount: ambiguous.amount!, type: "withdrawal", resolution: "credit_card_settled", description: "ויזה 1234" } });
-    await prisma.bankTransaction.create({ data: { userId, bankAccountId: account.id, transactionDate: new Date(ambiguous.date), amount: ambiguous.amount!, type: "withdrawal", resolution: "credit_card_settled", description: "ויזה 1234" } });
+    await prisma.bankTransaction.create({ data: { userId, bankAccountId: account.id, transactionDate: new Date(ambiguous.date), amount: ambiguous.amount!, type: "withdrawal", resolution: "credit_card_settled", description: `ויזה ${digits(ambiguous)}` } });
+    await prisma.bankTransaction.create({ data: { userId, bankAccountId: account.id, transactionDate: new Date(ambiguous.date), amount: ambiguous.amount!, type: "withdrawal", resolution: "credit_card_settled", description: `ויזה ${digits(ambiguous)}` } });
     // 4) Issuer-only description (no card digits), unique match -> still verifies via the existing issuer-only tolerance rule.
     const payment2 = await prisma.bankTransaction.create({ data: { userId, bankAccountId: account.id, transactionDate: new Date(verifiable2.date), amount: verifiable2.amount!, type: "withdrawal", resolution: "credit_card_settled", description: "עפ\"י הרשאה כאל" } });
+
+    // 5) Cross-card: the right amount and date, but the other card's digits -> must NOT verify this bill.
+    const otherCard = cards.find(c => c !== digits(crossCard))!;
+    await prisma.bankTransaction.create({ data: { userId, bankAccountId: account.id, transactionDate: new Date(crossCard.date), amount: crossCard.amount!, type: "withdrawal", resolution: "credit_card_settled", description: `ויזה ${otherCard}` } });
 
     const after = await commitments(userId);
     const byKey = new Map(after.map(c => [c.key, c]));
@@ -71,6 +85,8 @@ describe("credit bills are verified against bank settlement data before asking t
     expect(byKey.get(verifiable2.key)?.decision).toBe("paid");
     expect(byKey.get(wrongAmount.key)?.decision).toBeNull();
     expect(byKey.get(ambiguous.key)?.decision).toBeNull();
+    expect(byKey.get(crossCard.key)?.decision).toBeNull();
+    expect(await prisma.commitmentDecision.count({ where: { userId, eventKey: crossCard.key } })).toBe(0);
 
     const decision1 = await prisma.commitmentDecision.findUniqueOrThrow({ where: { userId_eventKey: { userId, eventKey: verifiable1.key } } });
     expect(decision1.bankTransactionId).toBe(payment1.id);
@@ -90,7 +106,7 @@ describe("credit bills are verified against bank settlement data before asking t
     await prisma.commitmentDecision.create({ data: { userId, eventKey: target.key, fingerprint: target.fingerprint, decision: "unpaid", note: "המשתמשת סימנה ידנית כטרם שולם" } });
 
     const account = await prisma.bankAccount.findFirstOrThrow({ where: { userId } });
-    await prisma.bankTransaction.create({ data: { userId, bankAccountId: account.id, transactionDate: new Date(target.date), amount: target.amount!, type: "withdrawal", resolution: "credit_card_settled", description: "ויזה 1234" } });
+    await prisma.bankTransaction.create({ data: { userId, bankAccountId: account.id, transactionDate: new Date(target.date), amount: target.amount!, type: "withdrawal", resolution: "credit_card_settled", description: `ויזה ${digits(target)}` } });
 
     const after = await commitments(userId);
     expect(after.find(c => c.key === target.key)?.decision).toBe("unpaid");

@@ -28,7 +28,7 @@ export interface FundingSource {
  * and only when every such row sits in one account; a loan only from rows linked
  * to it. Issuer-only matches and cards paid from several accounts get no suggestion.
  */
-async function suggestions(userId: number, cards: Array<{ id: number; lastFour: string }>) {
+async function suggestions(userId: number, cards: Array<{ id: number; lastFour: string | null }>) {
   const [settlements, loanRows] = await Promise.all([
     prisma.bankTransaction.findMany({ where: { userId, resolution: "credit_card_settled" }, select: { bankAccountId: true, description: true } }),
     prisma.bankTransaction.findMany({ where: { userId, linkedLoanId: { not: null } }, select: { bankAccountId: true, linkedLoanId: true } }),

@@ -2,8 +2,13 @@ import { Router } from "express";
 import { gateAuth } from "../../middlewares/gateAuth.middleware";
 import { validate } from "../../middlewares/validation.middleware";
 import { idParamSchema } from "../../utils/validation.utils";
+import { z } from "zod";
 import { categoriesController } from "./categories.controller";
+
+const batchParamSchema = z.object({ batchId: z.string().uuid() });
 import {
+  assignCategorySchema,
+  assignPreviewSchema,
   createCategorySchema,
   createRuleSchema,
   updateCategorySchema,
@@ -28,6 +33,10 @@ categoriesRoutes.delete(
   categoriesController.removeRule
 );
 
+categoriesRoutes.post("/assign/preview", validate({ body: assignPreviewSchema }), categoriesController.preview);
+categoriesRoutes.post("/assign", validate({ body: assignCategorySchema }), categoriesController.assign);
+categoriesRoutes.get("/assign/batches", categoriesController.batches);
+categoriesRoutes.post("/assign/batches/:batchId/undo", validate({ params: batchParamSchema }), categoriesController.undo);
 categoriesRoutes.get("/", categoriesController.list);
 categoriesRoutes.post("/", validate({ body: createCategorySchema }), categoriesController.create);
 categoriesRoutes.patch(

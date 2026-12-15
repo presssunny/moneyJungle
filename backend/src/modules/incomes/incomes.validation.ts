@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { REVERSED_RANGE_MESSAGE, rangeInOrder } from "../../utils/ledger.utils";
 
 export const incomeTypes = [
   "salary",
@@ -9,6 +10,7 @@ export const incomeTypes = [
   "gift",
   "one_time",
   "recurring",
+  "interest",
 ] as const;
 
 export const INCOME_TYPE_LABELS: Record<string, string> = {
@@ -20,6 +22,7 @@ export const INCOME_TYPE_LABELS: Record<string, string> = {
   gift: "מתנה",
   one_time: "חד־פעמי",
   recurring: "קבוע",
+  interest: "ריבית זכות",
 };
 
 export const createIncomeSchema = z.object({
@@ -28,9 +31,13 @@ export const createIncomeSchema = z.object({
   description: z.string().max(255).nullish(),
   incomeDate: z.coerce.date(),
   isRecurring: z.boolean().optional(),
+  /** Her own income category (M6): one she owns or a system one, of type income. */
+  categoryId: z.coerce.number().int().positive().nullish(),
+  /** She confirms this is not the bank deposit already counted as income on a nearby day (M6). */
+  confirmNotDuplicate: z.boolean().optional(),
 });
 
-export const updateIncomeSchema = createIncomeSchema.partial();
+export const updateIncomeSchema = createIncomeSchema.omit({ confirmNotDuplicate: true }).partial();
 
 export type CreateIncomeBody = z.infer<typeof createIncomeSchema>;
 export type UpdateIncomeBody = z.infer<typeof updateIncomeSchema>;
@@ -42,7 +49,10 @@ export const incomeLedgerQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(10).max(100).default(50),
   q: z.string().trim().max(100).optional(),
   type: z.enum(incomeTypes).optional(),
+  category: z.coerce.number().int().positive().optional(),
+  uncat: z.literal("1").optional(),
+  period: z.enum(["month", "year", "all"]).optional(),
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
-}).strict();
+}).strict().refine(rangeInOrder, { message: REVERSED_RANGE_MESSAGE, path: ["to"] });
 export type IncomeLedgerQuery = z.infer<typeof incomeLedgerQuerySchema>;

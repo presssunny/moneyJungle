@@ -1,32 +1,25 @@
 import { prisma } from "../../config/database";
-import { monthRange, toMonthKey } from "../../utils/date.utils";
+import { businessDate, monthRange, toMonthKey } from "../../utils/date.utils";
 import { decimalToNumber, round2 } from "../../utils/money.utils";
-import { dashboardRepository, spendingCreditInMonth } from "../dashboard/dashboard.repository";
-import { monthTotals, spentByCategory } from "../dashboard/dashboard.service";
+import { countedExpenseInRange, spendingCreditInMonth } from "../dashboard/dashboard.repository";
+import { recordedMonthTotals } from "../dashboard/monthlyAccounting.service";
+import { monthlyOverview } from "../dashboard/monthlyOverview.service";
 import { INCOME_TYPE_LABELS } from "../incomes/incomes.validation";
 
 
 
 export const reportsService = {
   async monthly(userId: number, year: number, month: number) {
-    const prevDate = new Date(year, month - 2, 1);
-    const prevYear = prevDate.getFullYear();
-    const prevMonth = prevDate.getMonth() + 1;
-    const { start, end } = monthRange(year, month);
+    const { financial, current, previous, spent, categories, range: { start, end } } = await monthlyOverview(userId, year, month);
 
-    const [current, previous, incomeGroups, spent, categories, expenses, creditTransactions] =
-      await Promise.all([
-        monthTotals(userId, year, month),
-        monthTotals(userId, prevYear, prevMonth),
+    const [incomeGroups, expenses, creditTransactions] = await Promise.all([
         prisma.income.groupBy({
           by: ["type"],
           where: { userId, incomeDate: { gte: start, lt: end } },
           _sum: { amount: true },
         }),
-        spentByCategory(userId, year, month),
-        dashboardRepository.categories(userId),
         prisma.expense.findMany({
-          where: { userId, expenseDate: { gte: start, lt: end } },
+          where: countedExpenseInRange(userId, start, end),
           select: { expenseDate: true, amount: true },
         }),
         prisma.creditTransaction.findMany({
@@ -58,7 +51,7 @@ export const reportsService = {
       .sort((a, b) => b.value - a.value);
 
     // Cumulative daily spending across the month (manual + confirmed credit)
-    const daysInMonth = new Date(year, month, 0).getDate();
+    const daysInMonth = Math.max(0, (end.getTime() - start.getTime()) / 86_400_000);
     const perDay = Array.from({ length: daysInMonth }, () => 0);
     for (const expense of expenses) {
       perDay[expense.expenseDate.getUTCDate() - 1] += decimalToNumber(expense.amount);
@@ -73,8 +66,9 @@ export const reportsService = {
     });
 
     return {
-      monthKey: toMonthKey(year, month),
-      previousMonthKey: toMonthKey(prevYear, prevMonth),
+      monthKey: financial.monthKey,
+      previousMonthKey: financial.comparison.monthKey,
+      financial,
       current,
       previous,
       delta: {
@@ -90,18 +84,29 @@ export const reportsService = {
 
   /** Income/expense/balance for the last N months (for the yearly trend view). */
   async trend(userId: number, year: number, month: number, months = 12) {
+    const cutoff = new Date(`${businessDate()}T00:00:00Z`);
+    cutoff.setUTCDate(cutoff.getUTCDate() + 1);
     const rows: Array<{
       monthKey: string;
       incomeTotal: number;
       expenseTotal: number;
       balance: number;
+      recordedIncome: number | null;
+      recordedSpending: number | null;
+      recordedBalance: number | null;
     }> = [];
     for (let offset = months - 1; offset >= 0; offset -= 1) {
       const d = new Date(year, month - 1 - offset, 1);
       const y = d.getFullYear();
       const m = d.getMonth() + 1;
-      const totals = await monthTotals(userId, y, m);
-      rows.push({ monthKey: toMonthKey(y, m), ...totals });
+      const { start, end } = monthRange(y, m);
+      const { totals, hasIncome, hasSpending } = await recordedMonthTotals(userId, { start, end: end < cutoff ? end : cutoff });
+      rows.push({
+        monthKey: toMonthKey(y, m), ...totals,
+        recordedIncome: hasIncome ? totals.incomeTotal : null,
+        recordedSpending: hasSpending ? totals.expenseTotal : null,
+        recordedBalance: hasIncome && hasSpending ? totals.balance : null,
+      });
     }
     return rows;
   },

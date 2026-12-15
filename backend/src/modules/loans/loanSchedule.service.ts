@@ -45,6 +45,22 @@ export function loanLabel(parsed: Pick<ParsedSchedule, "loanNumber" | "trackNumb
   return parsed.trackName ?? "הלוואה מלוח סילוקין";
 }
 
+/** The scheduled amount of the first payment due on or after today (the last one once all are past). Not a claim that earlier ones were paid. */
+export function nextScheduledAmount(rows: ParsedSchedule["rows"]): number {
+  const today = businessDate();
+  return (rows.find((row) => row.paymentDate >= today) ?? rows[rows.length - 1]!).total;
+}
+
+/** A loan of hers whose schedule already holds this file's first payment exactly: the same schedule, not a new loan. */
+export async function matchingScheduleLoan(userId: number, parsed: ParsedSchedule) {
+  const first = parsed.rows[0]!;
+  const entry = await prisma.loanScheduleEntry.findFirst({
+    where: { loan: { userId }, paymentNumber: first.paymentNumber, paymentDate: new Date(first.paymentDate), principal: first.principal, interest: first.interest, total: first.total, balanceAfter: first.balanceAfter },
+    include: { loan: { select: { id: true, loanName: true } } },
+  });
+  return entry?.loan ?? null;
+}
+
 export const loanScheduleService = {
   /**
    * Read a schedule file and apply it. `loanId` forces the target when the user
@@ -54,7 +70,8 @@ export const loanScheduleService = {
     userId: number,
     buffer: Buffer,
     loanId?: number,
-    skipDocument = false
+    skipDocument = false,
+    options: { newLoan?: boolean } = {}
   ): Promise<ScheduleImportResult> {
     let parsed: ParsedSchedule;
     try {
@@ -66,11 +83,19 @@ export const loanScheduleService = {
 
     const questions: ScheduleImportResult["questions"] = [];
 
+    // A schedule that names no loan creates one only on her explicit "new loan", and never a twin of one on record.
+    if (options.newLoan && loanId) throw ApiError.badRequest("נבחרו גם הלוואה קיימת וגם הלוואה חדשה");
+    if (!loanId && !parsed.loanNumber && !options.newLoan) throw ApiError.badRequest("בלוח אין מספר הלוואה — יש לבחור הלוואה קיימת או הלוואה חדשה");
+    if (options.newLoan) {
+      const twin = await matchingScheduleLoan(userId, parsed);
+      if (twin) throw ApiError.conflict(`לוח זהה כבר משויך להלוואה "${twin.loanName}"`);
+    }
+
     // Find the loan this file belongs to. Explicit id first, then the bank's own
     // identifiers, so a second upload never creates a twin.
     let loan = loanId
       ? await prisma.loan.findFirst({ where: { id: loanId, userId } })
-      : parsed.loanNumber
+      : parsed.loanNumber && !options.newLoan
         ? await prisma.loan.findFirst({
             where: { userId, loanNumber: parsed.loanNumber, trackNumber: parsed.trackNumber },
           })
@@ -111,7 +136,8 @@ export const loanScheduleService = {
       trackName: parsed.trackName,
       currentBalance: parsed.currentBalance,
       annualInterestRate: parsed.annualInterestRate,
-      monthlyPayment: parsed.monthlyPayment,
+      // Payments vary from row to row: the figure kept is the scheduled amount of the next payment date, not the first row's.
+      monthlyPayment: nextScheduledAmount(parsed.rows),
       endDate: new Date(parsed.expectedEndDate),
       totalPayments: parsed.totalPayments,
       paymentsMade: parsed.paymentsMade,
