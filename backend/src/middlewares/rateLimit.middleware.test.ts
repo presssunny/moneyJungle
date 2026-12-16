@@ -1,7 +1,7 @@
 import express from "express";
 import request from "supertest";
 import { afterEach, expect, it, vi } from "vitest";
-import { rateLimit } from "./rateLimit.middleware";
+import { clientKey, rateLimit } from "./rateLimit.middleware";
 import { errorMiddleware } from "./error.middleware";
 
 afterEach(() => vi.restoreAllMocks());
@@ -28,5 +28,22 @@ it("does not trust spoofed forwarding headers and recovers after the limit windo
   expect(blocked.status).toBe(429);
   expect(blocked.headers["retry-after"]).toBe("1");
   now.mockReturnValue(101001);
+  expect((await request(app).get("/")).status).toBe(200);
+});
+it("groups IPv6 clients by /64 and IPv4-mapped addresses by their IPv4", async () => {
+  expect(clientKey("::ffff:203.0.113.5")).toBe(clientKey("203.0.113.5"));
+  expect(clientKey("203.0.113.5")).not.toBe(clientKey("203.0.113.6"));
+  expect(clientKey("2001:DB8:1:2::1")).toBe(clientKey("2001:0db8:0001:0002:ffff:eeee:dddd:cccc"));
+  expect(clientKey("2001:db8:1:3::1")).not.toBe(clientKey("2001:db8:1:2::1"));
+  let ip = "2001:db8:1:2::1";
+  const app = express();
+  app.use((req, _res, next) => { Object.defineProperty(req, "ip", { value: ip }); next(); });
+  app.use(rateLimit({ windowMs: 60000, max: 1 }));
+  app.get("/", (_req, res) => res.json({ ok: true }));
+  app.use(errorMiddleware);
+  expect((await request(app).get("/")).status).toBe(200);
+  ip = "2001:db8:1:2:aaaa:bbbb:cccc:dddd";
+  expect((await request(app).get("/")).status).toBe(429);
+  ip = "2001:db8:1:3::1";
   expect((await request(app).get("/")).status).toBe(200);
 });
