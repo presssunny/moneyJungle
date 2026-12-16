@@ -1,8 +1,12 @@
+export const TOO_MANY_ATTEMPTS_MESSAGE = "יותר מדי ניסיונות, נסי שוב מאוחר יותר";
+
 export class ApiError extends Error {
   constructor(
     public readonly statusCode: number,
     message: string,
-    public readonly details?: unknown
+    public readonly details?: unknown,
+    /** Sent as the Retry-After header by errorMiddleware. */
+    public readonly retryAfterSeconds?: number
   ) {
     super(message);
     this.name = "ApiError";
@@ -28,8 +32,8 @@ export class ApiError extends Error {
     return new ApiError(409, message);
   }
 
-  static tooManyRequests(message = "יותר מדי בקשות") {
-    return new ApiError(429, message);
+  static tooManyRequests(message = "יותר מדי בקשות", retryAfterSeconds?: number) {
+    return new ApiError(429, message, undefined, retryAfterSeconds);
   }
 
   static internal(message = "שגיאת שרת פנימית") {
