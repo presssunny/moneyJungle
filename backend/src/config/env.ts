@@ -61,6 +61,11 @@ const envSchema = z.object({
     try { const url = new URL(value.DATABASE_URL); if (["mysql:", "mariadb:"].includes(url.protocol)) dbUser = decodeURIComponent(url.username); } catch { /* reported below */ }
     if (dbUser === null) ctx.addIssue({ code: "custom", path: ["DATABASE_URL"], message: "Production requires a mysql:// or mariadb:// URL with a dedicated user" });
     else if (!dbUser || dbUser.toLowerCase() === "root") ctx.addIssue({ code: "custom", path: ["DATABASE_URL"], message: "Production must not connect as root or without a user; use the data-only service account" });
+    // NGINX (deploy/nginx/moneyjungle.conf) proxies from 127.0.0.1 and overwrites X-Forwarded-For; without loopback
+    // trust every client shares the proxy's address, and so one login rate-limit bucket.
+    if (value.TRUST_PROXY !== "loopback") {
+      ctx.addIssue({ code: "custom", path: ["TRUST_PROXY"], message: "Production runs behind the local reverse proxy; set TRUST_PROXY=loopback" });
+    }
     if (!path.isAbsolute(value.DOCUMENT_STORAGE_DIR)) {
       ctx.addIssue({ code: "custom", path: ["DOCUMENT_STORAGE_DIR"], message: "Production requires an absolute document storage path outside the application" });
     }

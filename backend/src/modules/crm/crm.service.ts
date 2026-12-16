@@ -269,14 +269,8 @@ export const crmService = {
       if (conflict && conflict.id !== id) throw ApiError.conflict("כבר קיים משתמש עם האימייל הזה");
     }
 
-    const passwordHash = body.password ? await hashPassword(body.password) : undefined;
-
-    return crmRepository.updateUser(id, {
-      name: body.name,
-      email: body.email,
-      role: body.role,
-      status: body.status,
-      passwordHash,
-    });
+    const changes = { name: body.name, email: body.email, role: body.role, status: body.status };
+    if (!body.password) return crmRepository.updateUser(id, changes);
+    return crmRepository.updateUserAndRevokeSessions(id, { ...changes, passwordHash: await hashPassword(body.password) });
   },
 };
