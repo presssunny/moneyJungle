@@ -42,6 +42,9 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - working-directory: backend
         run: npm ci
+      # The Prisma client is generated into a git-ignored folder; typecheck and tests import it.
+      - working-directory: backend
+        run: npx prisma generate
       - working-directory: backend
         run: npx prisma migrate deploy
       - working-directory: backend
