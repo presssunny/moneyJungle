@@ -17,6 +17,7 @@ export function errorMiddleware(
   next: NextFunction
 ) {
   if (err instanceof ApiError) {
+    if (err.retryAfterSeconds !== undefined) res.setHeader("Retry-After", String(err.retryAfterSeconds));
     return res.status(err.statusCode).json({
       error: { message: err.message, details: err.details },
     });

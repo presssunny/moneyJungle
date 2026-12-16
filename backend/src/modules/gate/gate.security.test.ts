@@ -3,7 +3,10 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import app from "../../app";
 import { prisma } from "../../config/database";
-import { env } from "../../config/env";
+import { env, parseEnv } from "../../config/env";
+import { ApiError } from "../../utils/ApiError";
+import { crmService } from "../crm/crm.service";
+import { gateService } from "./gate.service";
 import { csrfForSession, sessionCookieName } from "./sessionCookie";
 
 let userId: number;
@@ -70,5 +73,43 @@ describe("cookie session security", () => {
     expect(response.status).toBe(200);
     expect(String(response.headers["set-cookie"])).toContain("Expires=Thu, 01 Jan 1970");
     expect((await request(app).get("/api/gate/session").set("Cookie", cookie)).status).toBe(401);
+  });
+  it("delays an unknown email exactly like a real account", async () => {
+    const attempts = async (address: string) => {
+      const seen: Array<{ status: number; retryAfter?: number }> = [];
+      for (let i = 0; i < 6; i++) {
+        try { await gateService.login(address, "wrong-password"); seen.push({ status: 200 }); }
+        catch (error) { seen.push(error instanceof ApiError ? { status: error.statusCode, retryAfter: error.retryAfterSeconds } : { status: 500 }); }
+      }
+      return seen;
+    };
+    const real = await attempts(email);
+    const missing = await attempts(`missing-${crypto.randomUUID()}@example.test`);
+    expect(real.map((s) => s.status)).toEqual([401, 401, 401, 401, 401, 429]);
+    expect(missing.map((s) => s.status)).toEqual(real.map((s) => s.status));
+    for (const blocked of [real[5], missing[5]]) {
+      expect(blocked.retryAfter).toBeGreaterThanOrEqual(29);
+      expect(blocked.retryAfter).toBeLessThanOrEqual(30);
+    }
+  });
+  it("requires TRUST_PROXY=loopback in production and refuses a password over 255 characters", async () => {
+    const prod = { NODE_ENV: "production", PUBLIC_ORIGIN: "https://finance.example.test", TRUST_PROXY: "loopback", HOST: "127.0.0.1",
+      DATABASE_URL: "mysql://moneyjungle:pw@127.0.0.1:3306/moneyjungle", DOCUMENT_STORAGE_DIR: "/var/lib/moneyjungle/documents" };
+    expect(parseEnv(prod).success).toBe(true);
+    const direct = parseEnv({ ...prod, TRUST_PROXY: "false" });
+    expect(direct.success).toBe(false);
+    expect(JSON.stringify(direct.error!.issues)).toContain("TRUST_PROXY");
+    const response = await request(app).post("/api/gate/login").set("Origin", origin).send({ email: `long-${crypto.randomUUID()}@example.test`, password: "a".repeat(256) });
+    expect(response.status).toBe(400);
+    const accented = await request(app).post("/api/gate/login").set("Origin", origin).send({ email: "dána@x.test", password: "wrong-password" });
+    expect(accented.status).toBe(400);
+  });
+  it("revokes every session of a user whose password an admin resets, and only then", async () => {
+    const old = await session();
+    await crmService.updateCustomer(userId, { name: "__test_cookie" }, -1);
+    expect((await request(app).get("/api/gate/session").set("Cookie", old.cookie)).status).toBe(200);
+    await crmService.updateCustomer(userId, { password: "reset-password-123" }, -1);
+    expect((await request(app).get("/api/gate/session").set("Cookie", old.cookie)).status).toBe(401);
+    expect(await prisma.gateSession.count({ where: { userId } })).toBe(0);
   });
 });

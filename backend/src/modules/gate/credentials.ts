@@ -1,4 +1,5 @@
 import { prisma } from "../../config/database";
+import { logError } from "../../utils/safeLog";
 import { dummyPasswordHash, hashPassword, needsPasswordRehash, verifyPassword } from "../../utils/password.utils";
 
 export type Role = "ADMIN" | "USER" | "VIEWER";
@@ -35,8 +36,12 @@ export async function verifyCredentials(email: string, password: string): Promis
   const ok = await verifyPassword(password, user.passwordHash);
   if (!ok) return null;
   if (needsPasswordRehash(user.passwordHash)) {
-    const updated = await prisma.user.updateMany({ where: { id: user.id, passwordHash: user.passwordHash }, data: { passwordHash: await hashPassword(password) } });
-    if (!updated.count) return null;
+    // Best effort: failing the login here (scrypt busy → 429) would tell a guesser the password was right.
+    let updated: { count: number } | null = null;
+    try {
+      updated = await prisma.user.updateMany({ where: { id: user.id, passwordHash: user.passwordHash }, data: { passwordHash: await hashPassword(password) } });
+    } catch (error) { logError("password rehash skipped", error); }
+    if (updated && !updated.count) return null;
   }
 
   return {

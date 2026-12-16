@@ -63,8 +63,8 @@ app.get("/api/health", (_req, res) => {
 readiness.configure(() => prisma.$queryRaw`SELECT 1`, env.READY_TIMEOUT_MS);
 app.get("/api/ready", readyHandler);
 
-// Throttle gate login to slow brute-force against the shared password.
-app.use("/api/gate/login", rateLimit({ windowMs: 15 * 60 * 1000, max: 10 }));
+// Per-address cap across all accounts; the per-account delay is in modules/gate/loginThrottle.ts.
+app.use("/api/gate/login", rateLimit({ windowMs: 15 * 60 * 1000, max: 10, evictWhenFull: true }));
 
 app.use("/api", activityRecorder);
 // Any successful change (import, classification, allocation, reminder…) makes the next alert scan run, not throttle.

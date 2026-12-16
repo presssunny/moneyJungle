@@ -17,6 +17,14 @@ const SAFE_USER_FIELDS = {
   updatedAt: true,
 } as const;
 
+type UserChanges = Partial<{
+  name: string;
+  email: string;
+  passwordHash: string;
+  role: "ADMIN" | "USER" | "VIEWER";
+  status: "active" | "inactive";
+}>;
+
 /**
  * Access for the CRM. List/detail queries take an explicit `userId` chosen by
  * whoever is operating the CRM screen — unlike the rest of the app, which
@@ -67,17 +75,20 @@ export const crmRepository = {
     return prisma.user.create({ data, select: SAFE_USER_FIELDS });
   },
 
-  updateUser(
-    id: number,
-    data: Partial<{
-      name: string;
-      email: string;
-      passwordHash: string;
-      role: "ADMIN" | "USER" | "VIEWER";
-      status: "active" | "inactive";
-    }>
-  ) {
+  updateUser(id: number, data: UserChanges) {
     return prisma.user.update({ where: { id }, data, select: SAFE_USER_FIELDS });
+  },
+
+  /** A new password ends every existing session in the same transaction, so no old token outlives the reset. */
+  updateUserAndRevokeSessions(
+    id: number,
+    data: UserChanges & { passwordHash: string }
+  ) {
+    return prisma.$transaction(async (tx) => {
+      const user = await tx.user.update({ where: { id }, data, select: SAFE_USER_FIELDS });
+      await tx.gateSession.deleteMany({ where: { userId: id } });
+      return user;
+    });
   },
 
   sumIncomeByUser() {

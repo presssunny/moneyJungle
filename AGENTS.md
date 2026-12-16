@@ -93,7 +93,7 @@ cd frontend && npm run dev         # port 5173
 | Topic | File |
 | --- | --- |
 | Project rules | `CLAUDE.md` |
-| Agent role definitions (reference for review roles: banker, qa, architect…) | `.claude/agents/*.md` |
+| Agent role definitions — local only (`.claude/` is git-ignored, not in this repository). Roles: boss, research, advisor, banker, architect, database, backend, frontend, fullstack, designer, ux, devops, security, qa. Workflow rules: `CLAUDE.md` §11 | `.claude/agents/*.md` |
 | API/journey contracts | `docs/money-journey-contracts.md` |
 | Architecture | `docs/architecture-review.md`, `docs/production-architecture-review.md` |
 | Deployment | `docs/production-deployment.md`, `deploy/` |

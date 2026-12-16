@@ -3,6 +3,7 @@ import { env } from "../../config/env";
 import { ApiError } from "../../utils/ApiError";
 import { verifyCredentials, type AccountStatus, type Identity, type Role } from "./credentials";
 import { gateRepository } from "./gate.repository";
+import { loginThrottle, normalizeLoginEmail } from "./loginThrottle";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -17,7 +18,8 @@ export const gateService = {
    * the two apart is what makes swapping in JWT/OAuth later a one-file change.
    */
   async login(email: string, password: string): Promise<{ token: string; expiresAt: Date; user: Identity }> {
-    const identity = await verifyCredentials(email, password);
+    const address = normalizeLoginEmail(email);
+    const identity = await loginThrottle.guard(address, () => verifyCredentials(address, password));
     if (!identity) {
       // One message for every failure mode — naming which part was wrong (or
       // whether the account exists/is disabled) would leak that information.
