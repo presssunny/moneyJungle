@@ -89,7 +89,8 @@ Binding text is CLAUDE.md §4–§5 and AGENTS.md §2 (sections 12–13). Key po
 
 - **Session**: HttpOnly session cookie resolved by `gateService.resolveSession` to a `User` (`GateSession` table); `X-CSRF-Token` required on every non-bootstrap request (`backend/src/middlewares/gateAuth.middleware.ts`, `modules/gate/sessionCookie.ts`). Idle/lifetime: `SESSION_IDLE_MINUTES`, `GATE_SESSION_DAYS`.
 - Multi-user scoping: every module reads `req.userId`; roles via `requireRole.middleware.ts` (`UserRole` enum).
-- Other layers: CORS allow-list + `checkOrigin` on `/api`, `securityHeaders`, login rate limit, JSON body limit 1 MB, upload guard (magic-byte check), `TRUST_PROXY`.
+- **Login throttling**: a per-client limit (`rateLimit.middleware.ts`, IPv6 keyed by /64) and a progressive per-account delay (`modules/gate/loginThrottle.ts`, keyed by `normalizeLoginEmail`, same handling whether or not the account exists). Login emails are printable ASCII so the throttle key matches the DB collation. scrypt derivations are capped (`utils/password.utils.ts`). Every throttle answers 429 with `Retry-After` (`ApiError.tooManyRequests`).
+- Other layers: CORS allow-list + `checkOrigin` on `/api`, `securityHeaders`, JSON body limit 1 MB, upload guard (magic-byte check), `TRUST_PROXY`.
 - Secrets in `backend/.env` (zod schema `src/config/env.ts`): `DATABASE_URL`, `BANK_CREDENTIALS_KEY` (AES-256-GCM for legacy stored bank credentials, `connections/credentialsCipher.ts`), `ANTHROPIC_API_KEY`, `APP_GATE_*`. No values reproduced here.
 - **Doc discrepancy**: CLAUDE.md §8 says "Gate login → bearer token; password `APP_GATE_PASSWORD`". AGENTS.md §4 says login is DB-backed email+password and `APP_GATE_PASSWORD` is unused. Code matches AGENTS.md (cookie + CSRF), though `APP_GATE_PASSWORD/USERNAME` still exist in the env schema (purpose not checked — possibly seed/bootstrap [A]).
 
