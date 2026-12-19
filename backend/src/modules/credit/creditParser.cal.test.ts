@@ -1,5 +1,5 @@
 import * as XLSX from "xlsx";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { hasFixture, readFixture } from "../../testing/fixtures";
 import { hasGolden, readGolden } from "../../testing/golden";
 import { creditGolden } from "../../testing/goldenShape";
@@ -41,10 +41,14 @@ describe("Cal statement dates and payments", () => {
 });
 
 describe.skipIf(!hasFixture("creditStatement"))("Cal statement — real file", () => {
-  const buffer = readFixture("creditStatement");
-  const rows = parseCreditFile(buffer);
-  const sheet = XLSX.read(buffer).Sheets[XLSX.read(buffer).SheetNames[0]];
-  const raw = XLSX.utils.sheet_to_json<string[]>(sheet, { header: 1, raw: false, defval: "" });
+  let rows: ReturnType<typeof parseCreditFile>;
+  let raw: string[][];
+  beforeAll(() => {
+    const buffer = readFixture("creditStatement");
+    rows = parseCreditFile(buffer);
+    const sheet = XLSX.read(buffer).Sheets[XLSX.read(buffer).SheetNames[0]];
+    raw = XLSX.utils.sheet_to_json<string[]>(sheet, { header: 1, raw: false, defval: "" });
+  });
 
   it("every row keeps the day Cal printed", () => {
     const printed = raw.slice(2).filter((r) => /^\d{1,2}\/\d{1,2}\/\d{2}$/.test(String(r[0])));

@@ -6,13 +6,13 @@
  * database is unavailable.
  */
 import crypto from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "../../config/database";
 import { env } from "../../config/env";
-import { creditFixtureAnswers, hasFixture } from "../../testing/fixtures";
+import { creditFixtureAnswers, hasFixture, readFixture } from "../../testing/fixtures";
 import { creditService } from "../credit/credit.service";
 import { importSessions } from "../imports/importSession.service";
 import { documentsService } from "./documents.service";
@@ -50,7 +50,7 @@ describe.skipIf(!hasFixture("creditStatement"))("מה זוהה מהקובץ, ל�
     if (!dbUp) skip("MariaDB אינו זמין — יש להריץ bash backend/start-db.sh");
     const user = await prisma.user.create({ data: { name: `${TEST_USER_PREFIX}real`, email: `${crypto.randomUUID()}@example.test` } });
     const { answers } = await creditFixtureAnswers(user.id, (data) => prisma.creditCard.create({ data })); // one card per source card group (M8)
-    const buffer = await readFile(path.join(process.cwd(), "tests/fixtures/credit-statement.xlsx"));
+    const buffer = readFixture("creditStatement");
 
     const session = await importSessions.create(user.id, "credit-statement.xlsx", buffer, answers);
     const committed = await importSessions.commit(user.id, session.id, session.version);
@@ -82,7 +82,7 @@ describe.skipIf(!hasFixture("creditStatement"))("מה זוהה מהקובץ, ל�
     if (!dbUp) skip("MariaDB אינו זמין — יש להריץ bash backend/start-db.sh");
     const user = await prisma.user.create({ data: { name: `${TEST_USER_PREFIX}paged`, email: `${crypto.randomUUID()}@example.test` } });
     const { answers } = await creditFixtureAnswers(user.id, (data) => prisma.creditCard.create({ data })); // one card per source card group (M8)
-    const buffer = await readFile(path.join(process.cwd(), "tests/fixtures/credit-statement.xlsx"));
+    const buffer = readFixture("creditStatement");
     const session = await importSessions.create(user.id, "credit-statement.xlsx", buffer, answers);
     const committed = await importSessions.commit(user.id, session.id, session.version);
     const { documentId } = committed.result as { documentId: number };

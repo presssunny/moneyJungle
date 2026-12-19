@@ -5,7 +5,7 @@
  *
  * Without fixtures the suite skips. See tests/fixtures/README.md.
  */
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { FixtureName, hasFixture, readFixture } from "../../testing/fixtures";
 import { hasGolden, readGolden } from "../../testing/golden";
 import { scheduleGolden } from "../../testing/goldenShape";
@@ -15,7 +15,8 @@ const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 function scheduleSuite(title: string, fixture: FixtureName, goldenKey: string) {
   describe.skipIf(!hasFixture(fixture))(title, () => {
-    const s: ParsedSchedule = parseLoanSchedule(readFixture(fixture));
+    let s: ParsedSchedule;
+    beforeAll(() => { s = parseLoanSchedule(readFixture(fixture)); });
 
     it("קרא את כל שורות הלוח", () => {
       expect(s.rows.length).toBeGreaterThan(0);
@@ -107,8 +108,8 @@ scheduleSuite("לוח סילוקין — הלוואה 108 / מסלול 562", "lo
 describe.skipIf(!hasFixture("loanSchedule432") || !hasFixture("loanSchedule562"))(
   "שני מסלולים של אותה הלוואה",
   () => {
-    const a = parseLoanSchedule(readFixture("loanSchedule432"));
-    const b = parseLoanSchedule(readFixture("loanSchedule562"));
+    let a: ParsedSchedule, b: ParsedSchedule;
+    beforeAll(() => { a = parseLoanSchedule(readFixture("loanSchedule432")); b = parseLoanSchedule(readFixture("loanSchedule562")); });
 
     it("אותו מספר הלוואה, מסלולים שונים", () => {
       expect(a.loanNumber).toBe(b.loanNumber);

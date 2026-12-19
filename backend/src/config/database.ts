@@ -14,6 +14,21 @@ export function withPoolBounds(url: string, connectTimeoutMs: number, acquireTim
   return parsed.toString();
 }
 
+// Last line of defense: a test run must never open a pool on the real database. Messages name the rule, never the URL.
+// VITEST too: a run under another config may keep NODE_ENV=development, but vitest always sets VITEST in the worker.
+export function assertTestDatabase(ctx: { nodeEnv: string | undefined; vitest: string | undefined }, databaseUrl: string): void {
+  if (ctx.nodeEnv !== "test" && ctx.vitest !== "true") return;
+  let dbName: string;
+  try {
+    dbName = decodeURIComponent(new URL(databaseUrl).pathname.replace(/^\//, ""));
+  } catch {
+    throw new Error("בסביבת test חובה ש־DATABASE_URL יהיה כתובת תקינה של מסד בדיקות (שם המסד מסתיים ב־_test)");
+  }
+  if (!dbName.endsWith("_test")) throw new Error("בסביבת test מותר להתחבר רק למסד ששמו מסתיים ב־_test");
+}
+
+assertTestDatabase({ nodeEnv: env.NODE_ENV, vitest: process.env.VITEST }, env.DATABASE_URL);
+
 const adapter = new PrismaMariaDb(withPoolBounds(env.DATABASE_URL, env.DB_CONNECT_TIMEOUT_MS, env.DB_ACQUIRE_TIMEOUT_MS));
 
 const rootClient = new PrismaClient({ adapter });

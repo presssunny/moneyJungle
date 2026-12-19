@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import app from "../app";
 import { prisma } from "../config/database";
 import { csrfForSession, sessionCookieName } from "../modules/gate/sessionCookie";
+import { FIXTURES_DIR } from "../testing/fixtures";
 import { fileKind, MAX_UPLOAD_BYTES } from "./upload.middleware";
 
 let userId: number;
@@ -75,7 +76,7 @@ describe("every upload route checks what the file really is", () => {
 });
 
 describe("real files keep passing", () => {
-  const dir = path.resolve(__dirname, "../../tests/fixtures");
+  const dir = FIXTURES_DIR;
   const files = readdirSync(dir).filter((name) => /\.(pdf|xlsx|xls|csv)$/i.test(name));
 
   it.skipIf(files.length === 0).each(files)("%s is recognised by its bytes", (name) => {
