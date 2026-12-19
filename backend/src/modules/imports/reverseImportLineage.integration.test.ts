@@ -1,11 +1,11 @@
 import crypto from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import * as XLSX from "xlsx";
 import { afterAll, beforeAll, beforeEach, afterEach, describe, expect, it } from "vitest";
 import { prisma, withFinancialTransaction } from "../../config/database";
-import { creditFixtureAnswers } from "../../testing/fixtures";
+import { creditFixtureAnswers, hasFixture, readFixture } from "../../testing/fixtures";
 import { env } from "../../config/env";
 import { importSessions } from "./importSession.service";
 import { importRows } from "./importRows.service";
@@ -39,9 +39,9 @@ describe("reverse import lineage: financial record -> ImportRow -> ImportSession
     expect(source?.fileName).toBe("traced-expenses.xlsx");
   });
 
-  it("traces a newly imported bank transaction back to its session and source file", async () => {
+  it.skipIf(!hasFixture("bankStatementJuly"))("traces a newly imported bank transaction back to its session and source file", async () => {
     const account = await prisma.bankAccount.create({ data: { userId, bankName: "test", accountName: "test" } });
-    const buffer = await readFile(path.join(process.cwd(), "tests/fixtures/bank-statement.xlsx"));
+    const buffer = readFixture("bankStatementJuly");
     const session = await importSessions.create(userId, "traced-statement.xlsx", buffer, { kind: "bank", accountId: account.id });
     await importSessions.commit(userId, session.id, session.version);
     const row = await prisma.bankTransaction.findFirstOrThrow({ where: { userId, importRowId: { not: null } } });
@@ -50,9 +50,9 @@ describe("reverse import lineage: financial record -> ImportRow -> ImportSession
     expect(importRow.session.fileName).toBe("traced-statement.xlsx");
   });
 
-  it("traces a newly imported credit transaction back to its session and source file", async () => {
+  it.skipIf(!hasFixture("creditStatement"))("traces a newly imported credit transaction back to its session and source file", async () => {
     const { answers } = await creditFixtureAnswers(userId, (data) => prisma.creditCard.create({ data })); // one card per source card group (M8)
-    const buffer = await readFile(path.join(process.cwd(), "tests/fixtures/credit-statement.xlsx"));
+    const buffer = readFixture("creditStatement");
     const session = await importSessions.create(userId, "traced-credit.xlsx", buffer, answers);
     const committed = await importSessions.commit(userId, session.id, session.version);
     await creditService.confirmImport(userId, (committed.result as { creditImportId: number }).creditImportId);

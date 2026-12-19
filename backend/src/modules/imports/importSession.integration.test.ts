@@ -15,7 +15,7 @@ import { documentsService } from "../documents/documents.service";
 import { creditService } from "../credit/credit.service";
 import { csrfForSession, sessionCookieName } from "../gate/sessionCookie";
 import { bankWorkbook } from "../connections/scrapeWorkbook";
-import { creditFixtureAnswers, hasFixture, readFixture } from "../../testing/fixtures";
+import { FIXTURES, creditFixtureAnswers, hasFixture, readFixture } from "../../testing/fixtures";
 let userId:number;let storage:string;let token:string;
 const originalStorage=env.DOCUMENT_STORAGE_DIR;
 const sheet=(rows:unknown[][])=>{const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),'Data');return XLSX.write(wb,{type:'buffer',bookType:'xlsx'}) as Buffer;};
@@ -96,9 +96,9 @@ describe('staged import lifecycle',()=>{
   expect(response.status).toBe(202);expect(response.body.requiresReview).toBe(true);expect(response.body.sessionId).toBeTruthy();
   expect(await prisma.expense.count({where:{userId}})).toBe(0);
  });
- it('imports and rolls back a real bank file with session lifecycle and retained bytes',async()=>{
+ it.skipIf(!hasFixture('bankStatementJuly'))('imports and rolls back a real bank file with session lifecycle and retained bytes',async()=>{
   const account=await prisma.bankAccount.create({data:{userId,bankName:'test',accountName:'test'}});
-  const buffer=await readFile(path.join(process.cwd(),'tests/fixtures/bank-statement.xlsx'));
+  const buffer=readFixture('bankStatementJuly');
   const session=await importSessions.create(userId,'statement.xlsx',buffer,{kind:'bank',accountId:account.id});
   expect(session.status).toBe('ready_for_review');
   const committed=await importSessions.commit(userId,session.id,session.version);
@@ -111,16 +111,16 @@ describe('staged import lifecycle',()=>{
   expect(await readFile(documentStorage.resolve(session.storagePath)!)).toEqual(buffer);
   expect((await importSessions.create(userId,'statement.xlsx',buffer,{kind:'bank',accountId:account.id})).id).not.toBe(session.id);
  });
- it('reviews a real PDF statement before creating bank rows',async()=>{
+ it.skipIf(!hasFixture('bankStatementPdf'))('reviews a real PDF statement before creating bank rows',async()=>{
   const account=await prisma.bankAccount.create({data:{userId,bankName:'test',accountName:'PDF'}});
-  const file=await readFile(path.join(process.cwd(),'tests/fixtures/bank-statement.pdf'));
+  const file=readFixture('bankStatementPdf');
   const session=await importSessions.create(userId,'bank.pdf',file,{accountId:account.id});
   expect(session.status).toBe('ready_for_review');expect(await prisma.bankTransaction.count({where:{userId}})).toBe(0);
   await importSessions.commit(userId,session.id,session.version);
   expect(await prisma.bankTransaction.count({where:{userId}})).toBeGreaterThan(0);
  });
- it.each(['bank-statement-daily.pdf','bank-statement-daily-start.pdf'])('automatically validates daily balances in %s and only asks for the account',async(fileName)=>{
-  const file=await readFile(path.join(process.cwd(),'tests/fixtures',fileName));
+ for(const name of ['bankStatementDailyPdf','bankStatementDailyStartPdf'] as const) it.skipIf(!hasFixture(name))(`automatically validates daily balances in ${FIXTURES[name]} and only asks for the account`,async()=>{
+  const fileName=FIXTURES[name];const file=readFixture(name);
   const session=await importSessions.create(userId,fileName,file,{});
   expect(session.kind).toBe('bank');expect(session.status).toBe('needs_input');
   const preview=session.preview as {count:number;questions:string[];warnings:string[];blockingIssues:string[]};
@@ -161,8 +161,8 @@ describe('staged import lifecycle',()=>{
   expect(session.preview).toMatchObject({questions:[expect.stringContaining('חשבון')],blockingIssues:[expect.stringContaining('1 שורות')],validation:{balanceChecked:false,balanceMismatchCount:0,rejectedRowCount:1}});
   expect((session.preview as {details:string[]}).details).toEqual([expect.stringContaining('Unreadable')]);
  });
- it('reprocesses a stuck pre-commit session explicitly while preserving an already committed session',async()=>{
-  const file=await readFile(path.join(process.cwd(),'tests/fixtures/bank-statement-daily.pdf'));
+ it.skipIf(!hasFixture('bankStatementDailyPdf'))('reprocesses a stuck pre-commit session explicitly while preserving an already committed session',async()=>{
+  const file=readFixture('bankStatementDailyPdf');
   const account=await prisma.bankAccount.create({data:{userId,bankName:'test',accountName:'Retry PDF'}});
   const session=await importSessions.create(userId,'daily.pdf',file,{accountId:account.id});
   await prisma.importSession.update({where:{id:session.id},data:{status:'needs_input',preview:{questions:['Old balance failure'],warnings:[]}}});
@@ -172,12 +172,12 @@ describe('staged import lifecycle',()=>{
   await expect(importSessions.answer(userId,session.id,committed.version,{})).rejects.toThrow();
   expect((await importSessions.create(userId,'renamed.pdf',file,{})).id).toBe(session.id);
  });
- it('settles an overlapping bank statement automatically and adds nothing twice',async()=>{
+ it.skipIf(!hasFixture('bankStatementDailyPdf')||!hasFixture('bankStatementDailyStartPdf'))('settles an overlapping bank statement automatically and adds nothing twice',async()=>{
   const account=await prisma.bankAccount.create({data:{userId,bankName:'test',accountName:'Overlap'}});
-  const first=await importSessions.create(userId,'june.pdf',await readFile(path.join(process.cwd(),'tests/fixtures/bank-statement-daily.pdf')),{accountId:account.id});
+  const first=await importSessions.create(userId,'june.pdf',readFixture('bankStatementDailyPdf'),{accountId:account.id});
   await importSessions.commit(userId,first.id,first.version);
   const before=await prisma.bankTransaction.count({where:{userId}});
-  const overlap=await importSessions.create(userId,'july.pdf',await readFile(path.join(process.cwd(),'tests/fixtures/bank-statement-daily-start.pdf')),{accountId:account.id});
+  const overlap=await importSessions.create(userId,'july.pdf',readFixture('bankStatementDailyStartPdf'),{accountId:account.id});
   const preview=overlap.preview as {count:number};
   expect(overlap.status).toBe('ready_for_review');
   expect(await importRows.list(userId,overlap.id)).toMatchObject({pendingCount:0,counts:{included:0,duplicate:preview.count,pending:0},editedCount:0});
@@ -207,11 +207,11 @@ describe('staged import lifecycle',()=>{
   expect(responses.map(r=>r.status).sort()).toEqual([200,409]);
   await expect(importRows.list(-1,session.id)).rejects.toThrow();
  });
- it('imports real credit and schedule files through review and links every row',async()=>{
+ it.skipIf(!hasFixture('creditStatement')||!hasFixture('loanSchedule432'))('imports real credit and schedule files through review and links every row',async()=>{
   // The fixture holds two cards (M8): each source card group gets its own card and an explicit mapping.
   const {answers,groups}=await creditFixtureAnswers(userId,(data)=>prisma.creditCard.create({data}));
   expect(groups.length).toBeGreaterThan(1);
-  const credit=await importSessions.create(userId,'credit.xlsx',await readFile(path.join(process.cwd(),'tests/fixtures/credit-statement.xlsx')),answers);
+  const credit=await importSessions.create(userId,'credit.xlsx',readFixture('creditStatement'),answers);
   expect(credit.status).toBe('ready_for_review');
   const committed=await importSessions.commit(userId,credit.id,credit.version);
   // The card groups stay separate: every row sits on one of the mapped cards, each card holds rows, none holds more than its group.
@@ -221,7 +221,7 @@ describe('staged import lifecycle',()=>{
   await expect(importSessions.finish(userId,credit.id)).rejects.toThrow();
   await creditService.confirmImport(userId,(committed.result as {creditImportId:number}).creditImportId);
   expect((await importSessions.finish(userId,credit.id)).status).toBe('completed');
-  const schedule=await importSessions.create(userId,'schedule.xlsx',await readFile(path.join(process.cwd(),'tests/fixtures/loan-schedule-1.xlsx')),{kind:'loan_schedule'});
+  const schedule=await importSessions.create(userId,'schedule.xlsx',readFixture('loanSchedule432'),{kind:'loan_schedule'});
   expect(schedule.status).toBe('ready_for_review');
   await importSessions.commit(userId,schedule.id,schedule.version);
   expect((await importSessions.finish(userId,schedule.id)).status).toBe('completed');

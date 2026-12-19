@@ -1,10 +1,10 @@
 import crypto from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "../../config/database";
-import { creditFixtureAnswers } from "../../testing/fixtures";
+import { creditFixtureAnswers, hasFixture, readFixture } from "../../testing/fixtures";
 import { env } from "../../config/env";
 import { importSessions } from "../imports/importSession.service";
 import { creditService } from "../credit/credit.service";
@@ -39,10 +39,10 @@ afterAll(async () => {
 // payment. This test drives the real import pipeline against the real
 // fixture, then proves which bills a real bank settlement can verify
 // automatically and which correctly remain for the user.
-describe("credit bills are verified against bank settlement data before asking the user (P0 follow-up / G1-adjacent)", () => {
+describe.skipIf(!hasFixture("creditStatement"))("credit bills are verified against bank settlement data before asking the user (P0 follow-up / G1-adjacent)", () => {
   it("imports the real multi-month credit statement and confirms it", async () => {
     const { answers } = await creditFixtureAnswers(userId, (data) => prisma.creditCard.create({ data })); // one card per source card group (M8)
-    const buffer = await readFile(path.join(process.cwd(), "tests/fixtures/credit-statement.xlsx"));
+    const buffer = readFixture("creditStatement");
     const session = await importSessions.create(userId, "credit-statement.xlsx", buffer, answers);
     const committed = await importSessions.commit(userId, session.id, session.version);
     await creditService.confirmImport(userId, (committed.result as { creditImportId: number }).creditImportId);

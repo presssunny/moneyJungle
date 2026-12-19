@@ -29,11 +29,9 @@ const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
  * Everything that must be true of a parsed statement regardless of which file it
  * came from or which parser read it.
  */
-function assertStatementInvariants(statement: ParsedBankStatement) {
-  const { rows, report } = statement;
-  const m = report.money;
-
+function assertStatementInvariants(get: () => ParsedBankStatement) {
   it("קרא לפחות שורה אחת ולא דחה אף אחת", () => {
+    const { rows, report } = get();
     expect(rows.length).toBeGreaterThan(0);
     expect(report.rowsDetected).toBe(rows.length);
     expect(report.rowsRejected).toBe(0);
@@ -45,6 +43,7 @@ function assertStatementInvariants(statement: ParsedBankStatement) {
    * without one is a bug — it silently drops out of every figure in the app.
    */
   it("כל שורה קיבלה משמעות פיננסית מוכרת", () => {
+    const { rows } = get();
     for (const row of rows) {
       expect(LINE_KINDS).toContain(row.lineKind);
       expect(["deposit", "withdrawal"]).toContain(row.type);
@@ -55,6 +54,7 @@ function assertStatementInvariants(statement: ParsedBankStatement) {
   });
 
   it("ספירת השורות לפי סוג מסתכמת במספר השורות", () => {
+    const { rows, report } = get();
     const counted = LINE_KINDS.reduce((sum, kind) => sum + (report.byLineKind[kind] ?? 0), 0);
     expect(counted).toBe(rows.length);
   });
@@ -65,6 +65,8 @@ function assertStatementInvariants(statement: ParsedBankStatement) {
    * If a row was dropped, doubled, or read with the wrong sign, this breaks.
    */
   it("שחזור היתרה נסגר על היתרה שהבנק הדפיס", () => {
+    const { report } = get();
+    const m = report.money;
     expect(report.openingBalance).not.toBeNull();
     expect(report.closingBalance).not.toBeNull();
     const replayed = round2(report.openingBalance! + m.depositsRaw - m.withdrawalsRaw);
@@ -72,6 +74,7 @@ function assertStatementInvariants(statement: ParsedBankStatement) {
   });
 
   it("אין אי־התאמות ביתרה הרצה", () => {
+    const { report } = get();
     expect(report.balanceMismatches).toHaveLength(0);
   });
 
@@ -81,28 +84,38 @@ function assertStatementInvariants(statement: ParsedBankStatement) {
    * overlap means it is counted twice.
    */
   it("ארבע קטגוריות החובה מכסות את עמודת החובה במלואה — בלי דליפה ובלי כפילות", () => {
+    const { report } = get();
+    const m = report.money;
     const partition = round2(m.currentSpend + m.financingCharged + m.principal + m.mixed);
     expect(partition).toBe(m.withdrawalsRaw);
   });
 
   it("הכנסה לעולם אינה עולה על עמודת הזכות", () => {
+    const { report } = get();
+    const m = report.money;
     expect(m.income).toBeLessThanOrEqual(m.depositsRaw);
     expect(m.income).toBeGreaterThanOrEqual(0);
   });
 
   /** Round-trips are held out of BOTH sides until a human confirms them. */
   it("סבב כספים בהמתנה מנוכה גם מההכנסה וגם מההוצאה השוטפת", () => {
+    const { report } = get();
+    const m = report.money;
     expect(m.incomeConfirmed).toBe(round2(m.income - m.roundTripPending));
     expect(m.currentSpendConfirmed).toBe(round2(m.currentSpend - m.roundTripPending));
   });
 
   /** Netting interest is legal at account+month level only — never per loan. */
   it("ריבית מקוזזת = חיוב פחות זיכוי", () => {
+    const { report } = get();
+    const m = report.money;
     expect(m.financingNet).toBe(round2(m.financingCharged - m.financingRefunded));
     expect(m.financingRefunded).toBeGreaterThanOrEqual(0);
   });
 
   it("הקיזוז החודשי מסתכם בסך הריבית של כל הקובץ", () => {
+    const { report } = get();
+    const m = report.money;
     const charged = round2(report.monthFinancing.reduce((s, x) => s + x.charged, 0));
     const refunded = round2(report.monthFinancing.reduce((s, x) => s + x.refunded, 0));
     expect(charged).toBe(m.financingCharged);
@@ -115,6 +128,8 @@ function assertStatementInvariants(statement: ParsedBankStatement) {
 
   /** Interest is reported gross per loan — netting there would hide real cost. */
   it("ריבית לפי הלוואה היא ברוטו ולעולם אינה שלילית", () => {
+    const { report } = get();
+    const m = report.money;
     for (const loan of report.loanFinancing) {
       expect(loan.interestChargedGross).toBeGreaterThan(0);
       expect(loan.lines).toBeGreaterThan(0);
@@ -125,6 +140,7 @@ function assertStatementInvariants(statement: ParsedBankStatement) {
   });
 
   it("טווח הכיסוי תקין ומסודר", () => {
+    const { report } = get();
     expect(report.coverageFrom).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(report.coverageTo).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(report.coverageFrom! <= report.coverageTo!).toBe(true);
@@ -136,6 +152,7 @@ function assertStatementInvariants(statement: ParsedBankStatement) {
    * waiver when the month is merely still running.
    */
   it("חודש שאינו מכוסה במלואו נקבע כ־unknown ולעולם לא כלא־עומד", () => {
+    const { report } = get();
     for (const condition of report.monthlyConditions) {
       expect(["met", "not_met", "unknown"]).toContain(condition.state);
       if (!condition.fullyCovered) expect(condition.state).toBe("unknown");
@@ -144,6 +161,7 @@ function assertStatementInvariants(statement: ParsedBankStatement) {
   });
 
   it("ההכרעה נגזרת מסך הפקדות השכר מול הסף — בלי יוצא מן הכלל", () => {
+    const { report } = get();
     for (const condition of report.monthlyConditions) {
       expect(condition.threshold).toBe(7000); // the loan-108 waiver threshold
       expect(condition.salaryTotal).toBeGreaterThanOrEqual(0);
@@ -159,12 +177,14 @@ function assertStatementInvariants(statement: ParsedBankStatement) {
    * an unmet month has nothing to confirm.
    */
   it("ממתין לאישור מופיע רק על חודש שנקבע כעומד", () => {
+    const { report } = get();
     for (const condition of report.monthlyConditions) {
       if (condition.awaitingConfirmation) expect(condition.state).toBe("met");
     }
   });
 
   it("החודשים רציפים, כרונולוגיים וללא כפילות", () => {
+    const { report } = get();
     const months = report.monthlyConditions.map((c) => c.month);
     expect([...months].sort()).toEqual(months);
     expect(new Set(months).size).toBe(months.length);
@@ -173,9 +193,10 @@ function assertStatementInvariants(statement: ParsedBankStatement) {
 
 function goldenSuite(title: string, goldenKey: string, load: () => ParsedBankStatement) {
   describe(title, () => {
-    const statement = load();
+    let statement: ParsedBankStatement;
+    beforeAll(() => { statement = load(); });
 
-    assertStatementInvariants(statement);
+    assertStatementInvariants(() => statement);
 
     it.skipIf(!hasGolden(goldenKey))("הסכומים זהים ל־golden שנרשם", () => {
       expect(bankGolden(statement)).toEqual(readGolden(goldenKey));
