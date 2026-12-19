@@ -95,7 +95,12 @@ const PAGES_NOT_COLLECTED = " · לא נאספו: אימות הוראות קבע
 const STANDING_ORDERS_SHORT = ["standing_orders_detection skipped WINDOW_TOO_SHORT 0", "standing_orders_verification blocked NOT_APPROVED", "bank_documents blocked NOT_APPROVED"];
 const latestSync = (connectionId: number) => prisma.connectionSync.findFirstOrThrow({ where: { connectionId }, orderBy: { id: "desc" } });
 
+// The first sync's window is derived from today and the data is from Sep 2026; 2026-11-21 is the file's last passing day.
+const FIXED_NOW = new Date("2026-11-21T09:00:00Z");
+
 beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+  vi.setSystemTime(FIXED_NOW);
   storage = await mkdtemp(path.join(os.tmpdir(), "mj-connections-"));
   env.DOCUMENT_STORAGE_DIR = storage;
   env.BANK_CREDENTIALS_KEY = crypto.randomBytes(32).toString("base64");
@@ -106,6 +111,7 @@ beforeEach(async () => {
 });
 afterEach(async () => { await prisma.user.delete({ where: { id: userId } }); });
 afterAll(async () => {
+  vi.useRealTimers();
   env.DOCUMENT_STORAGE_DIR = originalStorage;
   env.BANK_CREDENTIALS_KEY = originalKey;
   await rm(storage, { recursive: true, force: true });
