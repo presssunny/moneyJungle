@@ -53,6 +53,21 @@ jobs:
         run: npm run typecheck:test
       - working-directory: backend
         run: npm run lint
+      # Ubuntu's AppArmor blocks the user namespaces Chrome's sandbox needs, except for
+      # Google's own install path. Allow them for Puppeteer's Chrome alone, so the sandbox
+      # stays on and the restriction holds for everything else (Chromium's apparmor-userns doc).
+      - name: Allow Puppeteer's Chrome its sandbox under AppArmor
+        run: |
+          sudo tee /etc/apparmor.d/puppeteer-chrome > /dev/null <<'PROFILE'
+          abi <abi/4.0>,
+          include <tunables/global>
+
+          profile puppeteer-chrome /home/runner/.cache/puppeteer/chrome/linux-*/chrome-linux64/chrome flags=(unconfined) {
+            userns,
+            include if exists <local/puppeteer-chrome>
+          }
+          PROFILE
+          sudo service apparmor reload
       # Golden tests need real bank-statement fixtures, which are git-ignored
       # on purpose (see tests/fixtures/README.md) — they self-skip here.
       - working-directory: backend
